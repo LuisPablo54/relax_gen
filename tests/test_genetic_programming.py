@@ -1,7 +1,7 @@
 import pytest
 import numpy as np
 import random
-from relax_gen.algorithms.genetic_prog import Node, cl_alg_gp, OPERATORS, TERMINALS, protected_div
+from relax_gen.algorithms.genetic_prog import Node, alg_gp, OPERATORS, TERMINALS, protected_div
 
 
 # ==================== FIXTURES ====================
@@ -33,11 +33,11 @@ def simple_node():
 
 @pytest.fixture
 def gp_instance(quadratic_data):
-    """Instancia de cl_alg_gp con parámetros estándar"""
-    return cl_alg_gp(
+    """Instancia de alg_gp con parámetros estándar"""
+    return alg_gp(
         data=quadratic_data,
         population=50,
-        num_ciclos=10,
+        num_cycles=10,
         max_depth=4
     )
 
@@ -252,15 +252,15 @@ class TestClAlgGp:
     
     def test_initialization(self, quadratic_data):
         """Prueba inicialización correcta"""
-        gp = cl_alg_gp(
+        gp = alg_gp(
             data=quadratic_data,
             population=50,
-            num_ciclos=10,
+            num_cycles=10,
             max_depth=4
         )
         
         assert gp.population == 50
-        assert gp.num_ciclos == 10
+        assert gp.num_cycles == 10
         assert gp.max_depth == 4
         assert np.array_equal(gp.data, quadratic_data)
     
@@ -443,34 +443,34 @@ class TestClAlgGp:
 
 
 # ==================== TESTS DEL ALGORITMO COMPLETO ====================
-class TestRunMethod:
-    """Tests para el método run() que ejecuta el algoritmo completo"""
+class TestoptimizeMethod:
+    """Tests para el método optimize() que ejecuta el algoritmo completo"""
     
-    def test_run_executes_without_error(self, simple_linear_data):
+    def test_optimize_executes_without_error(self, simple_linear_data):
         """Algoritmo ejecuta sin errores"""
-        gp = cl_alg_gp(
+        gp = alg_gp(
             data=simple_linear_data,
             population=30,
-            num_ciclos=5,
+            num_cycles=5,
             max_depth=3
         )
         
-        best_individual, best_fitness = gp.run()
+        best_individual, best_fitness = gp.optimize()
         
         assert best_individual is not None
         assert isinstance(best_fitness, (int, float))
         assert np.isfinite(best_fitness)
     
-    def test_run_returns_valid_tree(self, simple_linear_data):
-        """run() retorna árbol válido"""
-        gp = cl_alg_gp(
+    def test_optimize_returns_valid_tree(self, simple_linear_data):
+        """optimize() retorna árbol válido"""
+        gp = alg_gp(
             data=simple_linear_data,
             population=30,
-            num_ciclos=5,
+            num_cycles=5,
             max_depth=3
         )
         
-        best_individual, _ = gp.run()
+        best_individual, _ = gp.optimize()
         
         # Verificar que puede evaluar
         result = best_individual.evaluate(5)
@@ -480,25 +480,25 @@ class TestRunMethod:
         assert hasattr(best_individual, 'to_string')
         assert hasattr(best_individual, 'get_size')
     
-    def test_run_fitness_improves_or_stable(self, simple_linear_data):
+    def test_optimize_fitness_improves_or_stable(self, simple_linear_data):
         """Fitness mejora o se mantiene estable"""
         random.seed(42)
         np.random.seed(42)
         
-        gp = cl_alg_gp(
+        gp = alg_gp(
             data=simple_linear_data,
             population=50,
-            num_ciclos=20,
+            num_cycles=20,
             max_depth=4
         )
         
-        best_individual, final_fitness = gp.run()
+        best_individual, final_fitness = gp.optimize()
         
         # El fitness final debería ser razonable
         assert final_fitness < 1000  # No debería ser penalización máxima
     
   
-    def test_run_with_different_parameters(self):
+    def test_optimize_with_different_parameters(self):
         """Algoritmo funciona con diferentes parámetros"""
         np.random.seed(42)
         X = np.linspace(0, 10, 20)
@@ -506,12 +506,12 @@ class TestRunMethod:
         data = np.column_stack((X, Y))
         
         # Configuración pequeña
-        gp_small = cl_alg_gp(data=data, population=20, num_ciclos=5, max_depth=3)
-        best_small, fitness_small = gp_small.run()
+        gp_small = alg_gp(data=data, population=20, num_cycles=5, max_depth=3)
+        best_small, fitness_small = gp_small.optimize()
         
         # Configuración mediana
-        gp_medium = cl_alg_gp(data=data, population=50, num_ciclos=10, max_depth=4)
-        best_medium, fitness_medium = gp_medium.run()
+        gp_medium = alg_gp(data=data, population=50, num_cycles=10, max_depth=4)
+        best_medium, fitness_medium = gp_medium.optimize()
         
         assert best_small is not None
         assert best_medium is not None
@@ -527,8 +527,8 @@ class TestEdgeCases:
         """Algoritmo con un solo punto de datos"""
         data = np.array([[5.0, 25.0]])
         
-        gp = cl_alg_gp(data=data, population=20, num_ciclos=5, max_depth=3)
-        best, fitness = gp.run()
+        gp = alg_gp(data=data, population=20, num_cycles=5, max_depth=3)
+        best, fitness = gp.optimize()
         
         assert best is not None
         assert np.isfinite(fitness)
@@ -541,8 +541,8 @@ class TestEdgeCases:
         Y = -2 * X + 5
         data = np.column_stack((X, Y))
         
-        gp = cl_alg_gp(data=data, population=50, num_ciclos=15, max_depth=4)
-        best, fitness = gp.run()
+        gp = alg_gp(data=data, population=50, num_cycles=15, max_depth=4)
+        best, fitness = gp.optimize()
         
         assert best is not None
         assert np.isfinite(fitness)
@@ -553,8 +553,8 @@ class TestEdgeCases:
         Y = X / 10
         data = np.column_stack((X, Y))
         
-        gp = cl_alg_gp(data=data, population=30, num_ciclos=10, max_depth=3)
-        best, fitness = gp.run()
+        gp = alg_gp(data=data, population=30, num_cycles=10, max_depth=3)
+        best, fitness = gp.optimize()
         
         assert best is not None
         assert np.isfinite(fitness)
@@ -566,8 +566,8 @@ class TestEdgeCases:
         Y = X * 2
         data = np.column_stack((X, Y))
         
-        gp = cl_alg_gp(data=data, population=5, num_ciclos=5, max_depth=3)
-        best, fitness = gp.run()
+        gp = alg_gp(data=data, population=5, num_cycles=5, max_depth=3)
+        best, fitness = gp.optimize()
         
         assert best is not None
         assert np.isfinite(fitness)
@@ -586,15 +586,15 @@ class TestIntegration:
         data = np.column_stack((X, Y))
         
         # Crear instancia
-        gp = cl_alg_gp(
+        gp = alg_gp(
             data=data,
             population=50,
-            num_ciclos=20,
+            num_cycles=20,
             max_depth=4
         )
         
         # Ejecutar
-        best_individual, final_fitness = gp.run()
+        best_individual, final_fitness = gp.optimize()
         
         # Verificaciones
         assert best_individual is not None
@@ -608,14 +608,14 @@ class TestIntegration:
     
     def test_comparison_with_target_function(self, quadratic_data):
         """Comparar resultado con función objetivo"""
-        gp = cl_alg_gp(
+        gp = alg_gp(
             data=quadratic_data,
             population=100,
-            num_ciclos=30,
+            num_cycles=30,
             max_depth=5
         )
         
-        best_individual, _ = gp.run()
+        best_individual, _ = gp.optimize()
         
         # Extraer X, Y originales
         X_test = quadratic_data[:10, 0]

@@ -22,6 +22,6 @@ def test_alg_binary_mult_aprox():
             num_variables=2
             )
 
-    result = modelo.alg_stn_bin()
+    result = modelo.binary()
 
     assert result == pytest.approx(np.array([0, 0]), abs=2.0)

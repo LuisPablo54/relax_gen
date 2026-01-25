@@ -6,7 +6,7 @@ import pandas as pd
 
 
 # *****************************Class of algoritm cuantitative for rank***********************************
-class cl_alg_quantum():
+class alg_quantum():
     def __init__(self, funtion, population, num_qubits, cant_ciclos,
                  mutation_percent, i_min,
                     i_max, optimum):
@@ -20,7 +20,7 @@ class cl_alg_quantum():
         self.optimum = optimum
 
 
-    def run(self):
+    def optimize(self):
         print(f"\n[INFO] Starting Quantum algorithm")
         self.quantum_amplitudes_population = self.quantum_amplitudes(self.population, self.num_qubits)
         self.best_solution = None

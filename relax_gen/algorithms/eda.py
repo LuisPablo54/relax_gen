@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 
-class cl_alg_eda():
+class alg_eda():
     def __init__(self, datos, population, num_variables, num_ciclos,
                  i_min, i_max, possibility_selection, metric, model):
         self.x = datos[:,0]
@@ -18,7 +18,7 @@ class cl_alg_eda():
         self.model = model
         
 
-    def run(self):
+    def optimize(self):
         population_EDA = self.create_individual(self.population, self.num_variables, self.i_min, self.i_max)
         best_solution = None
         best_fitness = float('inf')

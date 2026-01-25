@@ -1,9 +1,9 @@
 from .gen import GEN
-from .algorithms.binary import cl_alg_stn_bin
-from .algorithms.quantum import cl_alg_quantum
-from .algorithms.eda import cl_alg_eda
-from .algorithms.genetic_prog import cl_alg_gp
-from .algorithms.diff_evolution import cl_alg_de
+from .algorithms.binary import alg_binary
+from .algorithms.quantum import alg_quantum
+from .algorithms.eda import alg_eda
+from .algorithms.genetic_prog import alg_gp
+from .algorithms.diff_evolution import alg_diff_evolution
 
 class RelaxGEN(GEN):
     def __init__(self, funtion=None, population=None, **kwargs):
@@ -28,8 +28,8 @@ class RelaxGEN(GEN):
 
 
     
-    def alg_stn_bin(self):
-        algorithm = cl_alg_stn_bin(
+    def binary(self):
+        algorithm = alg_binary(
             funtion=self.funtion,
             population=self.population,
             cant_genes=self.num_genes,
@@ -43,10 +43,10 @@ class RelaxGEN(GEN):
             num_variables=self.num_variables,
             select_mode=self.select_mode
         )
-        return algorithm.run()
+        return algorithm.optimize()
 
     def alg_quantum(self):
-        algorithm = cl_alg_quantum(
+        algorithm = alg_quantum(
             funtion=self.funtion,
             population=self.population,
             num_qubits=self.num_qubits,
@@ -56,34 +56,34 @@ class RelaxGEN(GEN):
             i_max=self.i_max,
             optimum=self.optimum
         )
-        return algorithm.run()
+        return algorithm.optimize()
     
     def alg_eda(self):
-        algorithm = cl_alg_eda(
+        algorithm = alg_eda(
             datos = self.data,
             population=self.population,
             num_variables=self.num_variables,
-            num_ciclos=self.num_ciclos,
+            num_ciclos=self.num_cycles,
             i_min=self.i_min,
             i_max=self.i_max,
             possibility_selection=self.possibility_selection,
             metric=self.metric,
             model=self.model
         )
-        return algorithm.run()
+        return algorithm.optimize()
     
     def alg_gp(self): # Genetic programming algorithm
-        algorithm = cl_alg_gp(
+        algorithm = alg_gp(
             data = self.data,
             population = self.population,
-            num_ciclos = self.num_ciclos,
+            num_cycles = self.num_cycles,
             max_depth = self.max_depth
         )
-        return algorithm.run()
+        return algorithm.optimize()
     
 
     def alg_de(self): # Differential Evolution algorithm
-        algorithm = cl_alg_de(
+        algorithm = alg_diff_evolution(
             function=self.funtion,
             population_size=self.population,
             num_variables=self.num_variables,
@@ -93,4 +93,4 @@ class RelaxGEN(GEN):
             limits=self.limits,
             optimum=self.optimum    
         )
-        return algorithm.run()
+        return algorithm.optimize()

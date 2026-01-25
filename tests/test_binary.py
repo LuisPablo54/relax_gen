@@ -16,6 +16,6 @@ def test_alg_binary_aprox():
             i_max=2
             )
 
-    result = modelo.alg_stn_bin()
+    result = modelo.binary()
 
     assert result == pytest.approx(0.4, abs=0.2)

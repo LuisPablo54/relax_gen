@@ -8,11 +8,11 @@ Se agregarán más modelos conforme se vayan necesitando.
 '''
 
 # Import the algorithms to be used
-from .algorithms.binary import cl_alg_stn_bin
-from .algorithms.quantum import cl_alg_quantum
-from .algorithms.eda import cl_alg_eda
-from .algorithms.genetic_prog import cl_alg_gp
-from .algorithms.diff_evolution import cl_alg_de
+from .algorithms.binary import alg_binary
+from .algorithms.quantum import alg_quantum
+from .algorithms.eda import alg_eda
+from .algorithms.genetic_prog import alg_gp
+from .algorithms.diff_evolution import alg_diff_evolution
 
 
 class GEN():
@@ -24,7 +24,7 @@ class GEN():
         self.population = population
         self.num_genes = num_genes
         self.num_qubits = num_qubits
-        self.num_ciclos = num_cycles
+        self.num_cycles = num_cycles
         self.selection_percent = selection_percent
         self.crossing = crossing
         self.mutation_percent = mutation_percent
@@ -42,12 +42,12 @@ class GEN():
         self.limits = limits
 
 
-    def alg_stn_bin(self): # Standard binary algorithm
-        algorithm = cl_alg_stn_bin(
+    def binary(self): # Standard binary algorithm
+        algorithm = alg_binary(
             self.funtion,
             self.population,
             self.num_genes,
-            self.num_ciclos,
+            self.num_cycles,
             self.selection_percent,
             self.crossing,
             self.mutation_percent,
@@ -57,28 +57,28 @@ class GEN():
             self.select_mode,
             self.num_variables
         )
-        return algorithm.run()
+        return algorithm.optimize()
 
     def alg_quantum(self): # Quantum algorithm
-        algorithm = cl_alg_quantum(
+        algorithm = alg_quantum(
             self.funtion,
             self.population,
             self.num_qubits,
-            self.num_ciclos,
+            self.num_cycles,
             self.mutation_percent,
             self.i_min,
             self.i_max,
             self.optimum
         )
-        return algorithm.run()
+        return algorithm.optimize()
     
 
     def alg_eda(self): # EDA algorithm
-        algorithm = cl_alg_eda(
+        algorithm = alg_eda(
             self.datos,
             self.population,
             self.num_variables,
-            self.num_ciclos,
+            self.num_cycles,
             self.i_min,
             self.i_max,
             self.possibility_selection,
@@ -86,26 +86,26 @@ class GEN():
             self.model
         )
 
-        return algorithm.run()
+        return algorithm.optimize()
 
     def alg_gp(self): # Genetic programming algorithm
-        algorithm = cl_alg_gp(
+        algorithm = alg_gp(
             self.datos,
             self.population,
-            self.num_ciclos,
+            self.num_cycles,
             self.max_depth
         )
-        return algorithm.run()
+        return algorithm.optimize()
     
     def alg_de(self): # Differential Evolution algorithm
-        algorithm = cl_alg_de(
+        algorithm = alg_diff_evolution(
             function=self.funtion,
             population_size= self.population,
             num_variables=self.num_variables,
             mutation_factor=self.mutation_percent,
             crossover_rate=self.crossing,
-            generations=self.num_ciclos,
+            generations=self.num_cycles,
             limits=self.limits,
             optimum=self.optimum    
         )
-        return algorithm.run()
+        return algorithm.optimize()

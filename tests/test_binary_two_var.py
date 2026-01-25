@@ -30,7 +30,7 @@ def test_alg_binary_sphere_3d_aprox():
                  num_variables=3    # Tres variables
                  )
 
-    result = modelo.alg_stn_bin() 
+    result = modelo.binary() 
     
     # 3. Definir el óptimo esperado
     esperado = np.array([0.0, 0.0, 0.0])

@@ -6,7 +6,7 @@ import numpy as np
 
 
 #*****************************Class of algoritm stand binary for rank***********************************
-class cl_alg_stn_bin():
+class alg_binary():
     def __init__(self, funtion, population, cant_genes, num_ciclos, 
                  selection_percent, crossing, mutation_percent, i_min,
                     i_max, optimum, select_mode, num_variables):
@@ -24,41 +24,6 @@ class cl_alg_stn_bin():
         self.chromosome_length = cant_genes * num_variables
         self.num_variables = num_variables
 
-#*****************************Run method***********************************
-    def run(self):
-        print(f"\n[INFO] Starting algorithm: Standard Binary for {self.select_mode}")
-         # Create initial binary population
-        self.bin_population = self.create_binary_population(self.population, self.chromosome_length)
-        if self.select_mode == 'ranking':
-            select_function = self.selection_Ranking
-        elif self.select_mode == 'roulette':
-            select_function = self.new_population_roulette
-      
-        
-         # Main loop of the algorithm
-        for i in range(self.num_ciclos):
-            self.Crossing_bin = self.crossing_binary_population(self.bin_population, self.crossing)
-            self.Mutations_bin = self.mutations_binary_population(self.Crossing_bin, self.mutation_percent)
-
-            self.select_bin = select_function(self.Mutations_bin, self.selection_percent, self.i_min, self.i_max, self.optimum)
-
-            self.bin_population = self.select_bin.copy()
-
-     
-         # Decode the best individual
-        best_population_decimal = self.decode_binary_population(self.bin_population, self.i_min, self.i_max)
-        best_individual = best_population_decimal[0]
-
-        # Print the best solution found depending on the optimization type
-        if self.optimum == 'max':
-            print(f"[INFO] Best solution found: {best_individual} with fitness: {self.fitness_binary_population(self.bin_population, self.i_min, self.i_max).max()}")
-        else:
-            print(f"[INFO] Best solution found: {best_individual} with fitness: {self.fitness_binary_population(self.bin_population, self.i_min, self.i_max).min()}")
-        
-        print(f"[INFO] Ending algoritm stand binary for {self.select_mode}\n")
-        
-        # return the best individual
-        return best_individual
 # *****************************Methods of the algorithm***********************************
 
     def create_binary_population(self, n, l):
@@ -234,3 +199,41 @@ class cl_alg_stn_bin():
         for i in range (r):
             pNew[i,:] = self.selection_Roulette(poblacion, Imin, Imax, optimum)
         return pNew
+    
+
+
+#*****************************optimize method***********************************
+    def optimize(self):
+        print(f"\n[INFO] Starting algorithm: Standard Binary for {self.select_mode}")
+         # Create initial binary population
+        self.bin_population = self.create_binary_population(self.population, self.chromosome_length)
+        if self.select_mode == 'ranking':
+            select_function = self.selection_Ranking
+        elif self.select_mode == 'roulette':
+            select_function = self.new_population_roulette
+      
+        
+         # Main loop of the algorithm
+        for i in range(self.num_ciclos):
+            self.Crossing_bin = self.crossing_binary_population(self.bin_population, self.crossing)
+            self.Mutations_bin = self.mutations_binary_population(self.Crossing_bin, self.mutation_percent)
+
+            self.select_bin = select_function(self.Mutations_bin, self.selection_percent, self.i_min, self.i_max, self.optimum)
+
+            self.bin_population = self.select_bin.copy()
+
+     
+         # Decode the best individual
+        best_population_decimal = self.decode_binary_population(self.bin_population, self.i_min, self.i_max)
+        best_individual = best_population_decimal[0]
+
+        # Print the best solution found depending on the optimization type
+        if self.optimum == 'max':
+            print(f"[INFO] Best solution found: {best_individual} with fitness: {self.fitness_binary_population(self.bin_population, self.i_min, self.i_max).max()}")
+        else:
+            print(f"[INFO] Best solution found: {best_individual} with fitness: {self.fitness_binary_population(self.bin_population, self.i_min, self.i_max).min()}")
+        
+        print(f"[INFO] Ending algoritm stand binary for {self.select_mode}\n")
+        
+        # return the best individual
+        return best_individual

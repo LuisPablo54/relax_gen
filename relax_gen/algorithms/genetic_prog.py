@@ -67,15 +67,15 @@ class Node:
         return nodes
 
 
-class cl_alg_gp():
-    def __init__(self, data, population, num_ciclos, max_depth):
+class alg_gp():
+    def __init__(self, data, population, num_cycles, max_depth):
         self.data = data
         self.population = population
-        self.num_ciclos = num_ciclos
+        self.num_cycles = num_cycles
         self.max_depth = max_depth
 
 
-    def run(self):
+    def optimize(self):
         # X first column, Y second column
         X, Y = self.data[:, 0], self.data[:, 1]
         
@@ -83,7 +83,7 @@ class cl_alg_gp():
         best_individual = None
         best_fitness = float('inf')
 
-        for gen in range(self.num_ciclos):
+        for gen in range(self.num_cycles):
             fitnesses = [self.fitness(ind, X, Y) for ind in populations]
         
             

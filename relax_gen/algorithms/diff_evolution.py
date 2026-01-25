@@ -14,7 +14,7 @@ nonlinear optimization problems without requiring gradient information.
 import numpy as np
 import pandas as pd
 
-class cl_alg_de():
+class alg_diff_evolution():
     def __init__(self, function, population_size, num_variables, 
                  mutation_factor, crossover_rate, 
                  generations, limits, optimum):
@@ -98,7 +98,7 @@ class cl_alg_de():
             adjusted_vector.append(adjusted_value)
         return adjusted_vector
         
-    def run(self):  # Main method to execute the DE algorithm
+    def optimize(self):  # Main method to execute the DE algorithm
         population = self.start_population(self.population_size, self.limits)
         best_fitness_progress = []
         
