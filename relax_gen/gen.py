@@ -8,11 +8,11 @@ Se agregarán más modelos conforme se vayan necesitando.
 '''
 
 # Import the algorithms to be used
-from .algorithms.alg_binary import cl_alg_stn_bin
-from .algorithms.alg_quantum import cl_alg_quantum
-from .algorithms.alg_EDA import cl_alg_eda
-from .algorithms.alg_genetic_programming import cl_alg_gp
-from .algorithms.alg_differential_evolution import cl_alg_de
+from .algorithms.binary import cl_alg_stn_bin
+from .algorithms.quantum import cl_alg_quantum
+from .algorithms.eda import cl_alg_eda
+from .algorithms.genetic_prog import cl_alg_gp
+from .algorithms.diff_evolution import cl_alg_de
 
 
 class GEN():
