@@ -1,7 +1,7 @@
 import pytest
 import numpy as np
 import random
-from relax_gen.algorithms.genetic_prog import Node, alg_gp, OPERATORS, TERMINALS, protected_div
+from relaxgen.algorithms.genetic_prog import Node, alg_gp, OPERATORS, TERMINALS, protected_div
 
 
 # ==================== FIXTURES ====================

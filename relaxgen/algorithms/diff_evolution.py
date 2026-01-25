@@ -113,12 +113,23 @@ class alg_diff_evolution():
                 new_population.append(selected_vector)
             population = new_population
             
+            # Tracking the best fitness in the current generation
             fitness_values = self.evaluate_population(population)
-            best_fitness = min(fitness_values)
+            if self.optimum == 'min':
+                best_fitness = min(fitness_values)
+            else:
+                best_fitness = max(fitness_values)
             best_fitness_progress.append(best_fitness)
             #print(f"Generation {gen+1}: Best Fitness = {best_fitness}")
         
-        best_index = np.argmin(self.evaluate_population(population))
+        fitness_values = self.evaluate_population(population)
+        if self.optimum == 'min':
+            best_index = np.argmin(fitness_values)
+        else:
+            best_index = np.argmax(fitness_values)
+        
         best_solution = population[best_index]
-        #  Returning the best solution found
-        return best_solution
+        best_fitness = fitness_values[best_index]
+        
+        # Retornar tupla con solución y fitness
+        return (best_solution)

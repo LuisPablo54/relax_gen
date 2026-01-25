@@ -1,5 +1,5 @@
 import numpy as np
-from relax_gen import GEN
+from relaxgen import GEN
 import pytest
 
 def ackley(valor, a=20, b=0.2, c=2*np.pi):

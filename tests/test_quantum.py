@@ -1,5 +1,5 @@
 import numpy as np
-from relax_gen import GEN
+from relaxgen import GEN
 import pytest
 
 def funcion_test(x):

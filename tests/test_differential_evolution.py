@@ -1,6 +1,6 @@
 # Test From the Differential Evolution with Use Case Example
 import numpy as np
-from relax_gen import GEN
+from relaxgen import GEN
 import pytest
 
 import warnings
