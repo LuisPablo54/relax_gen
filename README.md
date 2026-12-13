@@ -1,75 +1,119 @@
-# 🧬 RelaxGEN: Genetic & Probabilistic Optimization Library
+# 🧬 RelaxGEN: Bio-inspired Optimization Library
 
 [![PyPI Version](https://img.shields.io/pypi/v/relax-gen?color=blue)](https://pypi.org/project/relax-gen/)
 [![License](https://img.shields.io/github/license/LuisPablo54/relax_gen)](https://github.com/LuisPablo54/relax_gen/blob/main/LICENSE)
 [![GitHub last commit](https://img.shields.io/github/last-commit/LuisPablo54/relax_gen)](https://github.com/LuisPablo54/relax_gen/commits/main/)
-[![Python Version](https://img.shields.io/badge/python-3.8+-blue.svg)]()
+[![Python Version](https://img.shields.io/badge/python-3.11+-blue.svg)]()
 
 ## 💡 What is RelaxGEN?
 
-**RelaxGEN** is a modern, high-level **Python library** designed to make it easy to implement and experiment with **metaheuristic optimization algorithms**.
+**RelaxGEN** is a Python library of **bio-inspired optimization algorithms** (genetic algorithms,
+quantum-inspired GA, differential evolution, EDA and genetic programming) behind one simple API:
+write your objective function, give the bounds of each variable, and optimize. No need to write the
+algorithm from scratch.
 
-It provides a clean, unified API for several powerful paradigms:
-
-1. **Classical Genetic Algorithms** — Binary encoding with standard operators (crossover, mutation, selection). Very robust when the problem structure is unknown.
-2. **Quantum Genetic Algorithms (QGA)** — Probabilistic representation using **qubits**, enabling very fast search with minimal population size.
-3. **Estimation of Distribution Algorithms (EDA)** — Advanced probabilistic modeling that captures variable dependencies — excellent for complex, epistatic problems.
-4. **Genetic Programming (GP)** — Evolves executable hierarchical structures (trees), allowing automatic synthesis of mathematical expressions, programs or symbolic models.
-
-> The main goal is to offer a **flexible, fast and user-friendly tool** for function optimization, hyperparameter tuning, and solving complex real-world problems.
+- `minimize()` / `maximize()` shortcuts in the style of `scipy.optimize`.
+- One class per algorithm, with hyperparameters in the constructor.
+- Every run returns an `OptimizeResult` (`x`, `fun`, `nfev`, `history`, ...).
+- Reproducible with `seed=`, silent by default (`verbose=True` to log progress).
+- Only depends on NumPy.
 
 ## 🚀 Installation
-
-The easiest way is via **pip**:
 
 ```bash
 pip install relax-gen
 ```
 
-## Quick Start Example
+## Algorithms
 
-```bash
+| Class | `method=` | When to use it |
+|---|---|---|
+| `DifferentialEvolution` | `"de"` (default) | Continuous problems; robust first choice with few hyperparameters. Recommended for curve fitting. |
+| `EDA` | `"eda"` | Continuous problems with weakly correlated variables (BUMDA, univariate Gaussian model). |
+| `GeneticAlgorithm` | `"ga"` | Binary-encoded GA (tournament, ranking or roulette selection); robust when the problem structure is unknown. |
+| `QuantumGeneticAlgorithm` | `"qga"` | Quantum-inspired GA; very small populations, fast convergence. |
+| `SymbolicRegressor` | — | Genetic programming: discovers a mathematical expression `y = f(x)` from data. |
+
+## Quick Start
+
+The objective function receives a 1-D array `x` with one value per variable and returns a float.
+
+```python
 import numpy as np
-from relax_gen import GEN
+from relaxgen import minimize
 
-# ackley = 20 + e - 20 * exp(-0.2 * sqrt(0.5 * (x^2 + y^2))) - exp(0.5 * (cos(2 * pi * x) + cos(2 * pi * y)))
-def ackley(valor, a=20, b=0.2, c=2*np.pi):
-    x = valor[:,0]
-    y = valor[:,1]
+def ackley(x):
+    return (-20 * np.exp(-0.2 * np.sqrt(np.mean(x**2)))
+            - np.exp(np.mean(np.cos(2 * np.pi * x))) + 20 + np.e)
 
-    term1 = -a * np.exp(-b * np.sqrt(0.5 * (x**2 + y**2)))
-    term2 = -np.exp(0.5 * (np.cos(c * x) + np.cos(c * y)))
-    return term1 + term2 + a + np.e
-
-modelo = GEN(ackley, 
-        population=300, 
-        i_min=-2, 
-        i_max=2,
-        num_variables=2
-        )
-
-result = modelo.alg_stn_bin()
-print("Best result:", result)
+res = minimize(ackley, bounds=[(-2, 2)] * 2, method="de", seed=42)
+print(res.x, res.fun)   # ~[0, 0], ~0
+print(res)              # full OptimizeResult
 ```
 
-<img width="508" height="509" alt="Figure_1_Ackley" src="https://github.com/user-attachments/assets/91a584a0-2ea8-43e0-9168-f1023353e291" />
+Using a class gives full control over the hyperparameters:
 
+```python
+from relaxgen import GeneticAlgorithm
 
-RelaxGEN lets you easily switch between different optimization models.
-Parameter names and behavior adapt depending on the selected algorithm.
+ga = GeneticAlgorithm(population_size=60, generations=150, selection="tournament", seed=0)
+res = ga.minimize(ackley, bounds=[(-2, 2)] * 2)
+res.history   # best value after each generation
+```
 
-More information about the different functions can be found on the Wiki:
-https://github.com/LuisPablo54/relax_gen/wiki
+Use `.maximize(...)` (or `maximize(...)`) to maximize. If your function can evaluate a whole
+population at once, pass `vectorized=True`: it then receives a matrix `X` of shape `(n, d)` and must
+return an array of shape `(n,)`.
 
-## Key Features
+### Curve fitting
 
-- Unified and intuitive high-level API
-- Support for continuous, discrete and mixed problems
-- Multiple state-of-the-art evolutionary paradigms in one package
-- Designed for rapid prototyping and research experimentation
-- Extensible — easy to add new algorithms or custom operators
+```python
+import numpy as np
+from relaxgen import curve_fit_objective, minimize
 
+x = np.linspace(-2, 2, 21)
+y = 1 + x - 14 * x**2 + 3 * x**3
+objective = curve_fit_objective("polynomial", x, y, metric="mse")  # also "exponential", "sine"
+res = minimize(objective, bounds=[(-20, 20)] * 4, population_size=60, generations=300, seed=0)
+print(res.x)   # ~[1, 1, -14, 3]
+```
 
+### Symbolic regression
+
+```python
+import numpy as np
+from relaxgen import SymbolicRegressor
+
+x = np.linspace(-10, 10, 30)
+model = SymbolicRegressor(population_size=200, generations=30, max_depth=4, seed=0)
+model.fit(x, 2 * x + 3)
+print(model.expression_)   # e.g. ((x - -3.006) + x)
+y_pred = model.predict(x)
+```
+
+## Migrating from 0.4.x
+
+Version 1.0 is a breaking release: `GEN`, `RelaxGEN` and the `relax_gen` package were removed.
+
+| 0.4.x | 1.0 |
+|---|---|
+| `import relax_gen` (`GEN`) / `from relaxgen import GEN, RelaxGEN` | `from relaxgen import minimize, maximize, GeneticAlgorithm, ...` |
+| `GEN(funtion=f, ...)` (f receives a matrix in binary/quantum, a vector in DE) | `f(x)` with 1-D `x` of shape `(d,)`; or `vectorized=True` with `X` of shape `(n, d)` |
+| `population=` | `population_size=` |
+| `num_cycles=` | `generations=` |
+| `i_min=, i_max=, num_variables=` | `bounds=[(i_min, i_max)] * num_variables` (per-variable bounds allowed) |
+| `limits=[(lo, hi), ...]` (DE) | `bounds=[(lo, hi), ...]` |
+| `optimum="max"` (default) / `"min"` | `.maximize(...)` / `.minimize(...)` (no implicit default) |
+| `.binary()`, `num_genes=`, `select_mode=`, `selection_percent=`, `crossing=`, `mutation_percent=` | `GeneticAlgorithm(bits_per_variable=, selection="tournament"\|"ranking"\|"roulette", crossover_rate=, mutation_rate=)` or `method="ga"`; `selection_percent` is gone (selection operator + `elitism`) |
+| `.alg_quantum()`, `num_qubits=`, `mutation_percent=` | `QuantumGeneticAlgorithm(bits_per_variable=, mutation_rate=, rotation_angle=)` or `method="qga"`; now multivariable and supports minimization |
+| `.alg_de()`, `mutation_percent=` (F), `crossing=` (CR) | `DifferentialEvolution(mutation=, crossover=)` or `method="de"` |
+| `.alg_eda()` with `datos=`, `model=`, `metric=`, `possibility_selection=` | `minimize(curve_fit_objective(model, x, y, metric=), bounds, method="eda", selection_ratio=)` |
+| `.alg_gp()` with `datos=np.column_stack((X, Y))`, `max_depth=` | `SymbolicRegressor(max_depth=, ...).fit(X, Y)`; `.expression_`, `.predict(X)` |
+| return value: array / scalar / tuple / list | always `OptimizeResult` (`res.x`, `res.fun`, `res.history`, `res.nfev`) |
+| `from relaxgen.algorithms.genetic_prog import Node, protected_div` | `from relaxgen.algorithms.symbolic_regression import Node, protected_div` |
+| output via `print` | silent; `verbose=True` uses the `"relaxgen"` logger |
+
+More information on the Wiki: https://github.com/LuisPablo54/relax_gen/wiki
 
 ## 🤝 Contributing
 Contributions are very welcome!
