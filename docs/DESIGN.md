@@ -944,7 +944,11 @@ Tests de 1.0 invalidados (inevitables, se actualizan en este PR; ninguno más):
 3. **Violación sin normalizar** (suma en unidades de cada restricción). Alternativa: normalizar por el máximo de la
    población; cambia el orden de Deb entre infactibles y se deja para más adelante.
 4. **`covariance_scale = 1.5`** por defecto en EDA multivariante (calibrado: 1.0 colapsa, 2.0 pierde precisión).
+   Cerrada tras la revisión: sensible a la semilla (esfera con óptimo en 4.9: 7/8 semillas ~1e-10, 1/8 ~0.9 por
+   colapso prematuro); se documenta subir a 2.0 o usar DE. Escalado adaptativo de la varianza: Fase 3.
 5. **`patience` sobre el mejor histórico** con `tol` absoluto. Alternativa: `tol` relativo (`rtol`) en el futuro.
 6. **GP sin `max_nfev`** (no tiene `nfev` en 1.0); solo callback, `target` y `patience`.
 7. **El callback se llama también en la generación 0**, lo que permite `nit = 0` (p.ej. `target` alcanzado por la
    población inicial).
+8. **Restricción que devuelve un array vacío** (cerrada): no aporta violación (`V_i` suma vacía = 0), útil con
+   listas de restricciones generadas dinámicamente. Documentado en el docstring de `minimize`.
