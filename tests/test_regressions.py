@@ -53,31 +53,50 @@ def test_legacy_directories_not_tracked(repo_root):
     assert proc.stdout.strip() == ""
 
 
-@pytest.mark.slow
-def test_wheel_contains_all_subpackages(repo_root, tmp_path):
-    pytest.importorskip("setuptools")
-    pytest.importorskip("wheel")
-    src = tmp_path / "src"
-    shutil.copytree(repo_root / "relaxgen", src / "relaxgen", ignore=shutil.ignore_patterns("__pycache__"))
+def _copy_project(repo_root, dest):
+    shutil.copytree(repo_root / "relaxgen", dest / "relaxgen", ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("pyproject.toml", "README.md", "LICENSE"):
         if (repo_root / name).exists():
-            shutil.copy(repo_root / name, src / name)
-    out = tmp_path / "dist"
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-m", "pip", "wheel", str(src), "--no-deps", "--no-build-isolation", "-q", "-w", str(out)],
-            capture_output=True, text=True, timeout=120,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        pytest.skip(f"cannot build wheel: {exc}")
+            shutil.copy(repo_root / name, dest / name)
+
+
+EXPECTED_FILES = (
+    "relaxgen/core/base.py",
+    "relaxgen/algorithms/differential_evolution.py",
+    "relaxgen/utils/curve_fitting.py",
+)
+
+
+def test_build_py_includes_all_subpackages(repo_root, tmp_path):
+    src, out = tmp_path / "src", tmp_path / "out"
+    _copy_project(repo_root, src)
+    proc = subprocess.run(
+        [sys.executable, "-c", "from setuptools import setup; setup()", "build_py", "--build-lib", str(out)],
+        cwd=src, capture_output=True, text=True, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr
+    for name in EXPECTED_FILES:
+        assert (out / name).is_file(), name
+    assert not (out / "relax_gen").exists()
+
+
+@pytest.mark.slow
+def test_wheel_contains_all_subpackages(repo_root, tmp_path):
+    src, out = tmp_path / "src", tmp_path / "dist"
+    _copy_project(repo_root, src)
+    proc = subprocess.run(
+        [sys.executable, "-m", "pip", "wheel", str(src), "--no-deps", "--no-build-isolation", "-q", "-w", str(out)],
+        capture_output=True, text=True, timeout=300,
+    )
     if proc.returncode != 0:
-        pytest.skip(f"cannot build wheel: {proc.stderr.strip()[-300:]}")
+        if "install_layout" in proc.stderr:
+            pytest.skip("known Debian setuptools bug (install_layout) prevents building wheels here")
+        pytest.fail(f"wheel build failed:\n{proc.stderr}")
     wheels = list(out.glob("*.whl"))
     assert len(wheels) == 1
     names = zipfile.ZipFile(wheels[0]).namelist()
-    assert "relaxgen/algorithms/differential_evolution.py" in names
-    assert "relaxgen/core/base.py" in names
-    assert "relaxgen/utils/curve_fitting.py" in names
+    for name in EXPECTED_FILES:
+        assert name in names
     assert not any(n.startswith("relax_gen/") for n in names)
 
 
