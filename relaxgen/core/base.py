@@ -81,7 +81,8 @@ class BaseOptimizer(abc.ABC):
         vectorized : bool, default False
             Whether ``func`` (and the constraints) evaluate a whole population in one call.
         constraints : callable or sequence of callable, optional
-            Inequality constraints ``g(x) <= 0``; each may return a scalar or a 1-D array.
+            Inequality constraints ``g(x) <= 0``; each may return a scalar or a 1-D array
+            (an empty array adds no violation).
         eq_constraints : callable or sequence of callable, optional
             Equality constraints ``h(x) == 0``, satisfied when ``|h(x)| <= eq_tol``.
         eq_tol : float, default 1e-4

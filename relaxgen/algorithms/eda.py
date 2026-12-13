@@ -38,6 +38,7 @@ class EDA(BaseOptimizer):
         weighted covariance and handles correlated variables (e.g. curve fitting) much better.
     covariance_scale : float, default 1.5
         Inflation of the multivariate covariance, in ``[1, 3]``, to avoid premature collapse.
+        If the multivariate model converges prematurely, increase it (e.g. 2.0) or use DE.
     boundary : {"clip", "reflect", "random"}, default "clip"
         How samples outside the bounds are repaired.
     seed : int, numpy.random.Generator or None, default None

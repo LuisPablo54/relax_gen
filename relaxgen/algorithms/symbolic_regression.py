@@ -314,17 +314,17 @@ class SymbolicRegressor:
             raise ValueError("constant_range must be finite and satisfy low < high")
         return (low, high)
 
-    def _terminal(self, rng: np.random.Generator) -> Node:
+    def _terminal(self, rng: np.random.Generator, k: int) -> Node:
         if rng.random() < 0.5:
-            return Node("x") if self._k == 1 else Node(f"x{rng.integers(self._k)}")
+            return Node("x") if k == 1 else Node(f"x{rng.integers(k)}")
         return Node(float(rng.uniform(*self.constant_range)))
 
-    def _random_tree(self, depth: int, method: str, rng: np.random.Generator) -> Node:
+    def _random_tree(self, depth: int, method: str, rng: np.random.Generator, k: int) -> Node:
         if depth == 0 or (method == "grow" and rng.random() < 0.3):
-            return self._terminal(rng)
+            return self._terminal(rng, k)
         ops = list(self.function_set)
         op = ops[rng.integers(len(ops))]
-        return Node(op, [self._random_tree(depth - 1, method, rng) for _ in range(_arity(op))])
+        return Node(op, [self._random_tree(depth - 1, method, rng, k) for _ in range(_arity(op))])
 
     def _fitness(self, tree: Node, X: np.ndarray, y: np.ndarray) -> float:
         pred = np.broadcast_to(np.asarray(tree.evaluate(X), dtype=np.float64), y.shape)
@@ -348,18 +348,18 @@ class SymbolicRegressor:
         n1.value, n1.children, n2.value, n2.children = n2.value, n2.children, n1.value, n1.children
         return c1, c2
 
-    def _mutate(self, tree: Node, rng: np.random.Generator) -> Node:
+    def _mutate(self, tree: Node, rng: np.random.Generator, k: int) -> Node:
         child = tree.copy()
         nodes = child.get_all_nodes()
         target = nodes[rng.integers(len(nodes))]
-        subtree = self._random_tree(int(rng.integers(0, self.max_depth // 2 + 1)), "grow", rng)
+        subtree = self._random_tree(int(rng.integers(0, self.max_depth // 2 + 1)), "grow", rng, k)
         target.value, target.children = subtree.value, subtree.children
         return child
 
     def _limit(self, child: Node, parent: Node) -> Node:
         return child if child.get_depth() <= self.max_depth else parent.copy()
 
-    def _record(self, generation: int, best: Node, history: list[float],
+    def _record(self, generation: int, best: Node, history: list[float], names: tuple[str, ...],
                 callback: Callable[[RegressionState], bool | None] | None) -> str | None:
         fitness = history[-1]
         if self._log_every and (generation % self._log_every == 0 or generation == self.generations):
@@ -367,7 +367,7 @@ class SymbolicRegressor:
                         self.generations, fitness)
         if callback is not None:
             state = RegressionState(generation=generation,
-                                    expression=best.to_string(self._feature_names),
+                                    expression=best.to_string(names),
                                     fitness=fitness, best_tree=best.copy(),
                                     history=readonly(history))
             if call_callback(callback, state):
@@ -414,7 +414,6 @@ class SymbolicRegressor:
             raise TypeError("callback must be callable")
         if k == 1:
             X = X[:, 0]
-        self._k, self._feature_names = k, names
 
         rng = make_rng(self.seed)
         N, G = self.population_size, self.generations
@@ -427,13 +426,13 @@ class SymbolicRegressor:
         for _ in range(N):
             depth = int(rng.integers(1, self.max_depth + 1))
             method = "full" if rng.random() < 0.5 else "grow"
-            population.append(self._random_tree(depth, method, rng))
+            population.append(self._random_tree(depth, method, rng, k))
         fitness = np.array([self._fitness(t, X, y) for t in population])
 
         i = int(np.argmin(fitness))
         best, best_fitness = population[i].copy(), float(fitness[i])
         history = [best_fitness]
-        stop = self._record(0, best, history, callback)
+        stop = self._record(0, best, history, names, callback)
 
         k_done = 0
         while stop is None and k_done < G:
@@ -449,7 +448,7 @@ class SymbolicRegressor:
                     c1, c2 = p1.copy(), p2.copy()
                 for child in (c1, c2):
                     if rng.random() < self.mutation_rate:
-                        child = self._limit(self._mutate(child, rng), child)
+                        child = self._limit(self._mutate(child, rng, k), child)
                     offspring.append(child)
             population = offspring[:N]
             fitness = np.array([self._fitness(t, X, y) for t in population])
@@ -458,7 +457,7 @@ class SymbolicRegressor:
             if fitness[i] < best_fitness:
                 best, best_fitness = population[i].copy(), float(fitness[i])
             history.append(best_fitness)
-            stop = self._record(k_done, best, history, callback)
+            stop = self._record(k_done, best, history, names, callback)
 
         self.best_tree_ = best
         self.n_features_in_ = k

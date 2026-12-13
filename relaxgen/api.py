@@ -60,7 +60,10 @@ def minimize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorize
         Random seed.
     verbose : bool or int, default False
         Log progress every 10 (``True``) or ``N`` generations.
-    constraints, eq_constraints, eq_tol, integrality, callback
+    constraints : callable or sequence of callable, optional
+        Inequality constraints ``g(x) <= 0``; each may return a scalar or a 1-D array
+        (an empty array adds no violation).
+    eq_constraints, eq_tol, integrality, callback
         Problem options, see :meth:`relaxgen.BaseOptimizer.minimize`.
     **options
         Hyperparameters of the chosen algorithm class (e.g. ``population_size``,

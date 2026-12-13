@@ -188,6 +188,8 @@ eda = EDA(model="multivariate", population_size=200, generations=300, seed=0)
 print(eda.minimize(objective, [(-20, 20)] * 6).x)   # ~[1, 1, -14, 3, -4, 1]
 ```
 
+If `model="multivariate"` converges prematurely, increase `covariance_scale` (e.g. `2.0`) or use DE.
+
 ### Multivariable symbolic regression and unary functions
 
 ```python
