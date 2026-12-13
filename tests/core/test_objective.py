@@ -122,6 +122,12 @@ def test_vectorized_wrong_shape(func):
         Objective(func, vectorized=True)(np.ones((3, 2)))
 
 
+@pytest.mark.parametrize("out", [np.array([1 + 2j, 3.0]), np.array([1.0, 2.0], dtype=complex)])
+def test_vectorized_complex_output(out):
+    with pytest.raises(TypeError, match="vectorized objective must return real values"):
+        Objective(lambda X: out, vectorized=True)(np.ones((2, 1)))
+
+
 def test_vectorized_non_finite_becomes_plus_inf():
     F = Objective(lambda X: np.array([np.nan, -np.inf, 2.0]), vectorized=True, maximize=True)(np.ones((3, 1)))
     np.testing.assert_array_equal(F, [np.inf, np.inf, -2.0])

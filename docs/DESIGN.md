@@ -107,8 +107,10 @@ class Objective:
 - Por individuo (default): llama `func(X[i].copy())` con vector 1-D shape `(d,)` (para `d = 1`, shape `(1,)`).
   El retorno `r`: si `r is None` o es complejo → `TypeError("objective function must return a real scalar")`;
   se convierte con `np.asarray(r, dtype=float)`; si `size != 1` → mismo `TypeError`. Se aceptan arrays de tamaño 1.
-- `vectorized=True`: una llamada `func(X.copy())` con `X` shape `(n, d)`; `np.asarray(out, dtype=float)` DEBE tener
-  shape `(n,)` exacta, si no `ValueError("vectorized objective must return an array of shape (n,), got shape <shape>")`.
+- `vectorized=True`: una llamada `func(X.copy())` con `X` shape `(n, d)`; si la salida es compleja
+  (`np.iscomplexobj`) → `TypeError("vectorized objective must return real values")` (antes de convertir, sin
+  `ComplexWarning`); `np.asarray(out, dtype=float)` DEBE tener shape `(n,)` exacta, si no
+  `ValueError("vectorized objective must return an array of shape (n,), got shape <shape>")`.
 - `nfev += n` por cada `__call__` (cuenta individuos).
 - Valor interno = `sign * valor_usuario`. Cualquier valor de usuario no finito (NaN, +inf, −inf) se convierte en
   `+inf` interno (= peor posible, en ambas direcciones). Sin warnings. Excepciones de `func` se propagan intactas.

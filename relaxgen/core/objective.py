@@ -35,7 +35,10 @@ class Objective:
     def __call__(self, X: np.ndarray) -> np.ndarray:
         n = X.shape[0]
         if self.vectorized:
-            values = np.asarray(self.func(X.copy()), dtype=float)
+            out = self.func(X.copy())
+            if np.iscomplexobj(out):
+                raise TypeError("vectorized objective must return real values")
+            values = np.asarray(out, dtype=float)
             if values.shape != (n,):
                 raise ValueError(
                     f"vectorized objective must return an array of shape (n,), got shape {values.shape}"
