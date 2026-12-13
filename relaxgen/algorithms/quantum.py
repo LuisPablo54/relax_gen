@@ -45,7 +45,7 @@ class QuantumGeneticAlgorithm(BaseOptimizer):
     population_size : int, default 20
         Number of quantum individuals (>= 1).
     generations : int, default 100
-        Number of generations (>= 1).
+        Maximum number of generations (>= 1).
     bits_per_variable : int, default 16
         Resolution of each variable, in ``[1, 52]``.
     rotation_angle : float, default 0.05 * pi
@@ -56,6 +56,8 @@ class QuantumGeneticAlgorithm(BaseOptimizer):
         Random seed.
     verbose : bool or int, default False
         Log progress every 10 (``True``) or ``N`` generations.
+    max_nfev, target, patience, tol
+        Early-stopping criteria, see :class:`~relaxgen.BaseOptimizer`.
 
     Examples
     --------
@@ -72,9 +74,11 @@ class QuantumGeneticAlgorithm(BaseOptimizer):
     def __init__(self, *, population_size: int = 20, generations: int = 100,
                  bits_per_variable: int = 16, rotation_angle: float = 0.05 * np.pi,
                  mutation_rate: float = 0.01, seed: SeedType = None,
-                 verbose: bool | int = False) -> None:
-        super().__init__(population_size=population_size, generations=generations,
-                         seed=seed, verbose=verbose)
+                 verbose: bool | int = False, max_nfev: int | None = None,
+                 target: float | None = None, patience: int | None = None,
+                 tol: float = 0.0) -> None:
+        super().__init__(population_size=population_size, generations=generations, seed=seed,
+                         verbose=verbose, max_nfev=max_nfev, target=target, patience=patience, tol=tol)
         self.bits_per_variable = check_int("bits_per_variable", bits_per_variable,
                                            min_value=1, max_value=52)
         self.rotation_angle = check_float("rotation_angle", rotation_angle, low=0.0,
@@ -95,8 +99,9 @@ class QuantumGeneticAlgorithm(BaseOptimizer):
                 theta = np.clip(theta + differs * step, _THETA_MIN, _THETA_MAX)
                 theta[rng.random(theta.shape) < self.mutation_rate] = _THETA_0
             bits = observe(theta, rng)
-            X = decode_binary(bits, bounds, b)
-            tracker.update(X, objective(X))
+            X = objective.transform(decode_binary(bits, bounds, b))
+            tracker.update(X, *objective.evaluate(X))
             if tracker.index is not None:
                 best_bits = bits[tracker.index].copy()
-            tracker.record(k)
+            if tracker.record(k):
+                return

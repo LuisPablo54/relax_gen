@@ -58,3 +58,19 @@ def check_verbose(value: Any) -> int:
     if value < 0:
         raise ValueError(f"verbose must be >= 0, got {value}")
     return int(value)
+
+
+def check_finite_float(name: str, value: Any, *, low: float | None = None) -> float:
+    """Validate a finite real number, optionally ``>= low``."""
+    value = check_float(name, value, low=low)
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be finite, got {value}")
+    return value
+
+
+def check_stopping(*, target: Any, patience: Any, tol: Any) -> tuple[float | None, int | None, float]:
+    """Validate the early-stopping parameters ``target``, ``patience`` and ``tol``."""
+    target = None if target is None else check_finite_float("target", target)
+    patience = None if patience is None else check_int("patience", patience, min_value=1)
+    tol = check_finite_float("tol", tol, low=0.0)
+    return target, patience, tol

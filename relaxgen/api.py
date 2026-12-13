@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from numpy.typing import ArrayLike
 
@@ -13,6 +13,10 @@ from .algorithms.quantum import QuantumGeneticAlgorithm
 from .core.base import BaseOptimizer
 from .core.result import OptimizeResult
 from .core.rng import SeedType
+from .core.state import GenerationState
+
+Constraints = Callable | Sequence[Callable] | None
+Callback = Callable[[GenerationState], bool | None] | None
 
 METHODS: dict[str, type[BaseOptimizer]] = {
     "de": DifferentialEvolution,
@@ -34,7 +38,9 @@ def _make_optimizer(method: str, seed: SeedType, verbose: bool | int,
 
 
 def minimize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorized: bool = False,
-             seed: SeedType = None, verbose: bool | int = False,
+             seed: SeedType = None, verbose: bool | int = False, constraints: Constraints = None,
+             eq_constraints: Constraints = None, eq_tol: float = 1e-4,
+             integrality: ArrayLike | None = None, callback: Callback = None,
              **options: Any) -> OptimizeResult:
     """Minimize ``func`` within ``bounds`` with a bio-inspired algorithm.
 
@@ -54,8 +60,11 @@ def minimize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorize
         Random seed.
     verbose : bool or int, default False
         Log progress every 10 (``True``) or ``N`` generations.
+    constraints, eq_constraints, eq_tol, integrality, callback
+        Problem options, see :meth:`relaxgen.BaseOptimizer.minimize`.
     **options
-        Hyperparameters of the chosen algorithm class (e.g. ``population_size``).
+        Hyperparameters of the chosen algorithm class (e.g. ``population_size``,
+        ``max_nfev``, ``strategy``).
 
     Returns
     -------
@@ -70,11 +79,15 @@ def minimize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorize
     True
     """
     optimizer = _make_optimizer(method, seed, verbose, options)
-    return optimizer.minimize(func, bounds, vectorized=vectorized)
+    return optimizer.minimize(func, bounds, vectorized=vectorized, constraints=constraints,
+                              eq_constraints=eq_constraints, eq_tol=eq_tol,
+                              integrality=integrality, callback=callback)
 
 
 def maximize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorized: bool = False,
-             seed: SeedType = None, verbose: bool | int = False,
+             seed: SeedType = None, verbose: bool | int = False, constraints: Constraints = None,
+             eq_constraints: Constraints = None, eq_tol: float = 1e-4,
+             integrality: ArrayLike | None = None, callback: Callback = None,
              **options: Any) -> OptimizeResult:
     """Maximize ``func`` within ``bounds``. Same parameters as :func:`minimize`.
 
@@ -87,4 +100,6 @@ def maximize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorize
     True
     """
     optimizer = _make_optimizer(method, seed, verbose, options)
-    return optimizer.maximize(func, bounds, vectorized=vectorized)
+    return optimizer.maximize(func, bounds, vectorized=vectorized, constraints=constraints,
+                              eq_constraints=eq_constraints, eq_tol=eq_tol,
+                              integrality=integrality, callback=callback)
