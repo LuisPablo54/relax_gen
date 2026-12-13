@@ -3,21 +3,49 @@
 from __future__ import annotations
 
 import numbers
-from typing import Callable
+import re
+from typing import Callable, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike
 
 from ..core.log import LOGGER, setup_verbose
 from ..core.rng import SeedType, make_rng, validate_seed
-from ..core.validation import check_float, check_int, check_verbose
+from ..core.state import RegressionState, readonly
+from ..core.tracking import call_callback, stagnated
+from ..core.validation import check_float, check_int, check_stopping, check_verbose
+
+_VARIABLE = re.compile(r"x(0|[1-9][0-9]*)")
+
+
+def _scalar_or_array(out: np.ndarray) -> float | np.ndarray:
+    return float(out) if np.ndim(out) == 0 else out
 
 
 def protected_div(a: float | np.ndarray, b: float | np.ndarray) -> float | np.ndarray:
     """Return ``a / b`` where ``|b| > 1e-3`` and ``1.0`` elsewhere."""
     with np.errstate(all="ignore"):
         out = np.where(np.abs(b) > 1e-3, np.divide(a, b), 1.0)
-    return float(out) if out.ndim == 0 else out
+    return _scalar_or_array(out)
+
+
+def protected_exp(a: float | np.ndarray) -> float | np.ndarray:
+    """Return ``exp(min(a, 100))``."""
+    with np.errstate(all="ignore"):
+        return _scalar_or_array(np.exp(np.minimum(a, 100.0)))
+
+
+def protected_log(a: float | np.ndarray) -> float | np.ndarray:
+    """Return ``log(|a|)`` where ``|a| > 1e-3`` and ``0.0`` elsewhere."""
+    with np.errstate(all="ignore"):
+        abs_a = np.abs(a)
+        return _scalar_or_array(np.where(abs_a > 1e-3, np.log(abs_a), 0.0))
+
+
+def protected_sqrt(a: float | np.ndarray) -> float | np.ndarray:
+    """Return ``sqrt(|a|)``."""
+    with np.errstate(all="ignore"):
+        return _scalar_or_array(np.sqrt(np.abs(a)))
 
 
 OPERATORS: dict[str, Callable] = {
@@ -27,9 +55,34 @@ OPERATORS: dict[str, Callable] = {
     "/": protected_div,
 }
 
+UNARY_OPERATORS: dict[str, Callable] = {
+    "sin": np.sin,
+    "cos": np.cos,
+    "exp": protected_exp,
+    "log": protected_log,
+    "sqrt": protected_sqrt,
+    "neg": np.negative,
+}
+
+DEFAULT_FUNCTION_SET = ("+", "-", "*", "/")
+
 
 def _is_constant(value: object) -> bool:
     return isinstance(value, numbers.Real) and not isinstance(value, bool)
+
+
+def _variable_index(value: object) -> int | None:
+    if value == "x":
+        return 0
+    if isinstance(value, str):
+        match = _VARIABLE.fullmatch(value)
+        if match:
+            return int(match.group(1))
+    return None
+
+
+def _arity(op: str) -> int:
+    return 2 if op in OPERATORS else 1
 
 
 class Node:
@@ -38,9 +91,10 @@ class Node:
     Parameters
     ----------
     value : str or float
-        An operator key of ``OPERATORS``, the variable ``"x"`` or a numeric constant.
+        An operator of ``OPERATORS`` (binary) or ``UNARY_OPERATORS``, a variable (``"x"``,
+        ``"x0"``, ``"x1"``, ...) or a numeric constant. ``"x"`` is an alias of ``"x0"``.
     children : list of Node, optional
-        Operands (two for binary operators, none for terminals).
+        Operands (as many as the operator's arity, none for terminals).
 
     Examples
     --------
@@ -49,6 +103,8 @@ class Node:
     '(x + 3)'
     >>> float(tree.evaluate(2.0))
     5.0
+    >>> Node("sin", [Node("x1")]).to_string(["a", "b"])
+    'sin(b)'
     """
 
     def __init__(self, value: str | float, children: list[Node] | None = None) -> None:
@@ -56,28 +112,45 @@ class Node:
         self.children: list[Node] = list(children) if children else []
 
     def evaluate(self, x: float | np.ndarray) -> float | np.ndarray:
-        """Evaluate the expression at ``x`` (scalar or array)."""
+        """Evaluate the expression at ``x``: a scalar, a 1-D array (one variable) or ``(n, k)``."""
+        two_d = np.ndim(x) == 2
         if _is_constant(self.value):
+            if two_d:
+                return np.full(np.shape(x)[0], float(self.value))
             return float(self.value) if np.ndim(x) == 0 else np.full(np.shape(x), float(self.value))
-        if self.value == "x":
-            return x
-        if self.value in OPERATORS:
+        j = _variable_index(self.value)
+        if j is not None:
+            k = np.shape(x)[1] if two_d else 1
+            if j >= k:
+                raise ValueError(f"variable 'x{j}' is out of range for {k} features")
+            return x[:, j] if two_d else x
+        if self.value in OPERATORS or self.value in UNARY_OPERATORS:
+            arity = _arity(self.value)
+            if len(self.children) != arity:
+                raise ValueError(f"operator {self.value!r} expects {arity} operand(s), "
+                                 f"got {len(self.children)}")
+            func = OPERATORS[self.value] if arity == 2 else UNARY_OPERATORS[self.value]
             args = [child.evaluate(x) for child in self.children]
             with np.errstate(all="ignore"):
-                return OPERATORS[self.value](*args)
+                return func(*args)
         raise ValueError(f"unknown node value: {self.value!r}")
 
     def copy(self) -> Node:
         """Return a deep copy of the subtree."""
         return Node(self.value, [child.copy() for child in self.children])
 
-    def to_string(self) -> str:
-        """Return the expression as a readable string."""
+    def to_string(self, feature_names: Sequence[str] | None = None) -> str:
+        """Return the expression as a readable string, optionally naming the variables."""
         if _is_constant(self.value):
             return f"{self.value:.4g}"
+        j = _variable_index(self.value)
+        if j is not None:
+            return feature_names[j] if feature_names is not None else str(self.value)
         if self.value in OPERATORS and len(self.children) == 2:
-            left, right = (child.to_string() for child in self.children)
+            left, right = (child.to_string(feature_names) for child in self.children)
             return f"({left} {self.value} {right})"
+        if self.value in UNARY_OPERATORS and len(self.children) == 1:
+            return f"{self.value}({self.children[0].to_string(feature_names)})"
         return str(self.value)
 
     def get_size(self) -> int:
@@ -99,24 +172,56 @@ class Node:
         return f"Node({self.to_string()!r})"
 
 
-def _validate_x(X: ArrayLike) -> np.ndarray:
+def _as_2d(X: ArrayLike) -> np.ndarray:
     X = np.asarray(X, dtype=np.float64)
-    if X.ndim == 2 and X.shape[1] == 1:
-        X = X[:, 0]
-    if X.ndim != 1:
-        raise ValueError(f"X must have shape (n,) or (n, 1), got shape {X.shape}")
+    if X.ndim == 1:
+        return X[:, None]
+    if X.ndim != 2 or X.shape[1] < 1:
+        raise ValueError("X must have shape (n,) or (n, k)")
     return X
 
 
+def _check_function_set(value: object) -> tuple[str, ...]:
+    if isinstance(value, str):
+        raise TypeError("function_set must be a sequence of operator names, not a str")
+    try:
+        items = tuple(value)  # type: ignore[arg-type]
+    except TypeError as exc:
+        raise TypeError("function_set must be a sequence of operator names") from exc
+    if not all(isinstance(op, str) for op in items):
+        raise TypeError("function_set must contain only strings")
+    valid = list(OPERATORS) + list(UNARY_OPERATORS)
+    if not items or len(set(items)) != len(items) or any(op not in valid for op in items):
+        raise ValueError("function_set must be a non-empty sequence of unique operators from "
+                         f"{', '.join(map(repr, valid))}, got {items!r}")
+    return items
+
+
+def _check_feature_names(value: object, k: int) -> tuple[str, ...]:
+    if value is None:
+        return ("x",) if k == 1 else tuple(f"x{j}" for j in range(k))
+    if isinstance(value, str):
+        raise TypeError("feature_names must be a sequence of strings, not a str")
+    try:
+        names = tuple(value)  # type: ignore[arg-type]
+    except TypeError as exc:
+        raise TypeError("feature_names must be a sequence of strings") from exc
+    if not all(isinstance(n, str) for n in names):
+        raise TypeError("feature_names must contain only strings")
+    if len(names) != k or len(set(names)) != k or not all(names):
+        raise ValueError("feature_names must contain k unique non-empty strings")
+    return names
+
+
 class SymbolicRegressor:
-    """Symbolic regression of ``y = f(x)`` by genetic programming.
+    """Symbolic regression of ``y = f(X)`` by genetic programming.
 
     Parameters
     ----------
     population_size : int, default 200
         Number of trees (>= 2).
     generations : int, default 50
-        Number of generations (>= 1).
+        Maximum number of generations (>= 1).
     max_depth : int, default 5
         Maximum tree depth, in ``[1, 12]``.
     tournament_size : int, default 3
@@ -129,6 +234,15 @@ class SymbolicRegressor:
         Penalty per node added to the mean squared error.
     constant_range : tuple of float, default (-5.0, 5.0)
         Range of the random constants.
+    function_set : sequence of str, default ("+", "-", "*", "/")
+        Operators available to the trees: any of ``"+"``, ``"-"``, ``"*"``, ``"/"`` and the
+        protected unary functions ``"sin"``, ``"cos"``, ``"exp"``, ``"log"``, ``"sqrt"``, ``"neg"``.
+    target : float or None, default None
+        Stop once the best penalized fitness is ``<= target``.
+    patience : int or None, default None
+        Stop when the best fitness improved by at most ``tol`` in this many generations.
+    tol : float, default 0.0
+        Absolute improvement tolerance used with ``patience``.
     seed : int, numpy.random.Generator or None, default None
         Random seed.
     verbose : bool or int, default False
@@ -139,13 +253,19 @@ class SymbolicRegressor:
     best_tree_ : Node
         Best expression tree found.
     expression_ : str
-        ``best_tree_`` as a string.
+        ``best_tree_`` as a string, using ``feature_names_in_``.
     fitness_ : float
         Penalized fitness of ``best_tree_``.
     history_ : numpy.ndarray
-        Best-so-far penalized fitness per generation, shape ``(generations + 1,)``.
+        Best-so-far penalized fitness per generation, shape ``(n_generations_ + 1,)``.
     n_features_in_ : int
-        Number of input features (always 1).
+        Number of input features ``k``.
+    feature_names_in_ : tuple of str
+        Names of the input features.
+    n_generations_ : int
+        Number of completed generations.
+    stop_reason_ : str
+        ``"max_generations"``, ``"target"``, ``"stagnation"`` or ``"callback"``.
 
     Examples
     --------
@@ -161,6 +281,8 @@ class SymbolicRegressor:
                  tournament_size: int = 3, crossover_rate: float = 0.9, mutation_rate: float = 0.1,
                  parsimony_coefficient: float = 0.001,
                  constant_range: tuple[float, float] = (-5.0, 5.0),
+                 function_set: Sequence[str] = DEFAULT_FUNCTION_SET,
+                 target: float | None = None, patience: int | None = None, tol: float = 0.0,
                  seed: SeedType = None, verbose: bool | int = False) -> None:
         self.population_size = check_int("population_size", population_size, min_value=2)
         self.generations = check_int("generations", generations, min_value=1)
@@ -172,6 +294,8 @@ class SymbolicRegressor:
         self.parsimony_coefficient = check_float("parsimony_coefficient", parsimony_coefficient,
                                                  low=0.0)
         self.constant_range = self._check_constant_range(constant_range)
+        self.function_set = _check_function_set(function_set)
+        self.target, self.patience, self.tol = check_stopping(target=target, patience=patience, tol=tol)
         self.seed = validate_seed(seed)
         self._log_every = check_verbose(verbose)
         self.verbose = verbose
@@ -190,17 +314,17 @@ class SymbolicRegressor:
             raise ValueError("constant_range must be finite and satisfy low < high")
         return (low, high)
 
-    def _terminal(self, rng: np.random.Generator) -> Node:
+    def _terminal(self, rng: np.random.Generator, k: int) -> Node:
         if rng.random() < 0.5:
-            return Node("x")
+            return Node("x") if k == 1 else Node(f"x{rng.integers(k)}")
         return Node(float(rng.uniform(*self.constant_range)))
 
-    def _random_tree(self, depth: int, method: str, rng: np.random.Generator) -> Node:
+    def _random_tree(self, depth: int, method: str, rng: np.random.Generator, k: int) -> Node:
         if depth == 0 or (method == "grow" and rng.random() < 0.3):
-            return self._terminal(rng)
-        ops = list(OPERATORS)
+            return self._terminal(rng, k)
+        ops = list(self.function_set)
         op = ops[rng.integers(len(ops))]
-        return Node(op, [self._random_tree(depth - 1, method, rng) for _ in range(2)])
+        return Node(op, [self._random_tree(depth - 1, method, rng, k) for _ in range(_arity(op))])
 
     def _fitness(self, tree: Node, X: np.ndarray, y: np.ndarray) -> float:
         pred = np.broadcast_to(np.asarray(tree.evaluate(X), dtype=np.float64), y.shape)
@@ -224,33 +348,59 @@ class SymbolicRegressor:
         n1.value, n1.children, n2.value, n2.children = n2.value, n2.children, n1.value, n1.children
         return c1, c2
 
-    def _mutate(self, tree: Node, rng: np.random.Generator) -> Node:
+    def _mutate(self, tree: Node, rng: np.random.Generator, k: int) -> Node:
         child = tree.copy()
         nodes = child.get_all_nodes()
         target = nodes[rng.integers(len(nodes))]
-        subtree = self._random_tree(int(rng.integers(0, self.max_depth // 2 + 1)), "grow", rng)
+        subtree = self._random_tree(int(rng.integers(0, self.max_depth // 2 + 1)), "grow", rng, k)
         target.value, target.children = subtree.value, subtree.children
         return child
 
     def _limit(self, child: Node, parent: Node) -> Node:
         return child if child.get_depth() <= self.max_depth else parent.copy()
 
-    def fit(self, X: ArrayLike, y: ArrayLike) -> SymbolicRegressor:
+    def _record(self, generation: int, best: Node, history: list[float], names: tuple[str, ...],
+                callback: Callable[[RegressionState], bool | None] | None) -> str | None:
+        fitness = history[-1]
+        if self._log_every and (generation % self._log_every == 0 or generation == self.generations):
+            LOGGER.info("SymbolicRegressor generation %d/%d: best fitness = %.6g", generation,
+                        self.generations, fitness)
+        if callback is not None:
+            state = RegressionState(generation=generation,
+                                    expression=best.to_string(names),
+                                    fitness=fitness, best_tree=best.copy(),
+                                    history=readonly(history))
+            if call_callback(callback, state):
+                return "callback"
+        if self.target is not None and fitness <= self.target:
+            return "target"
+        if stagnated(history, None, generation, self.patience, self.tol):
+            return "stagnation"
+        return None
+
+    def fit(self, X: ArrayLike, y: ArrayLike, *, feature_names: Sequence[str] | None = None,
+            callback: Callable[[RegressionState], bool | None] | None = None) -> SymbolicRegressor:
         """Evolve an expression that fits ``y`` as a function of ``X``.
 
         Parameters
         ----------
         X : array_like
-            Inputs of shape ``(n,)`` or ``(n, 1)``.
+            Inputs of shape ``(n,)`` (one feature) or ``(n, k)``.
         y : array_like
             Targets of shape ``(n,)``.
+        feature_names : sequence of str, optional
+            Names of the ``k`` features used in ``expression_``; default ``x`` (k = 1) or
+            ``x0, x1, ...``.
+        callback : callable, optional
+            ``callback(state)`` called after every generation with a
+            :class:`~relaxgen.core.RegressionState`; returning ``True`` stops the run.
 
         Returns
         -------
         SymbolicRegressor
             The fitted estimator.
         """
-        X = _validate_x(X)
+        X = _as_2d(X)
         y = np.asarray(y, dtype=np.float64)
         if y.ndim != 1 or y.shape[0] != X.shape[0]:
             raise ValueError(f"y must have shape ({X.shape[0]},), got shape {y.shape}")
@@ -258,26 +408,35 @@ class SymbolicRegressor:
             raise ValueError("X and y must contain at least one sample")
         if not (np.all(np.isfinite(X)) and np.all(np.isfinite(y))):
             raise ValueError("X and y must contain only finite values")
+        k = X.shape[1]
+        names = _check_feature_names(feature_names, k)
+        if callback is not None and not callable(callback):
+            raise TypeError("callback must be callable")
+        if k == 1:
+            X = X[:, 0]
 
         rng = make_rng(self.seed)
         N, G = self.population_size, self.generations
         if self._log_every:
             setup_verbose()
-            LOGGER.info("SymbolicRegressor: population_size=%d, generations=%d", N, G)
+            LOGGER.info("SymbolicRegressor: %d features, population_size=%d, generations=%d",
+                        k, N, G)
 
         population = []
         for _ in range(N):
             depth = int(rng.integers(1, self.max_depth + 1))
             method = "full" if rng.random() < 0.5 else "grow"
-            population.append(self._random_tree(depth, method, rng))
+            population.append(self._random_tree(depth, method, rng, k))
         fitness = np.array([self._fitness(t, X, y) for t in population])
 
         i = int(np.argmin(fitness))
         best, best_fitness = population[i].copy(), float(fitness[i])
         history = [best_fitness]
-        self._log(0, best_fitness)
+        stop = self._record(0, best, history, names, callback)
 
-        for k in range(1, G + 1):
+        k_done = 0
+        while stop is None and k_done < G:
+            k_done += 1
             offspring = [best.copy()]
             while len(offspring) < N:
                 p1 = population[self._tournament(fitness, rng)]
@@ -289,7 +448,7 @@ class SymbolicRegressor:
                     c1, c2 = p1.copy(), p2.copy()
                 for child in (c1, c2):
                     if rng.random() < self.mutation_rate:
-                        child = self._limit(self._mutate(child, rng), child)
+                        child = self._limit(self._mutate(child, rng, k), child)
                     offspring.append(child)
             population = offspring[:N]
             fitness = np.array([self._fitness(t, X, y) for t in population])
@@ -298,30 +457,36 @@ class SymbolicRegressor:
             if fitness[i] < best_fitness:
                 best, best_fitness = population[i].copy(), float(fitness[i])
             history.append(best_fitness)
-            self._log(k, best_fitness)
+            stop = self._record(k_done, best, history, names, callback)
 
         self.best_tree_ = best
-        self.expression_ = best.to_string()
+        self.n_features_in_ = k
+        self.feature_names_in_ = names
+        self.expression_ = best.to_string(names)
         self.fitness_ = best_fitness
         self.history_ = np.array(history, dtype=np.float64)
-        self.n_features_in_ = 1
+        self.n_generations_ = k_done
+        self.stop_reason_ = stop or "max_generations"
         if self._log_every:
-            LOGGER.info("SymbolicRegressor finished: %s (fitness = %.6g)", self.expression_,
-                        self.fitness_)
+            LOGGER.info("SymbolicRegressor finished after %d generations (%s): %s (fitness = %.6g)",
+                        k_done, self.stop_reason_, self.expression_, self.fitness_)
         return self
 
-    def _log(self, generation: int, value: float) -> None:
-        if self._log_every and (generation % self._log_every == 0 or generation == self.generations):
-            LOGGER.info("SymbolicRegressor generation %d/%d: best fitness = %.6g", generation,
-                        self.generations, value)
-
     def predict(self, X: ArrayLike) -> np.ndarray:
-        """Evaluate the best expression at ``X`` (shape ``(n,)`` or ``(n, 1)``)."""
+        """Evaluate the best expression at ``X`` (shape ``(n,)`` or ``(n, k)``)."""
         if not hasattr(self, "best_tree_"):
             raise RuntimeError("This SymbolicRegressor instance is not fitted yet")
-        X = _validate_x(X)
+        X = np.asarray(X, dtype=np.float64)
+        if X.ndim not in (1, 2):
+            raise ValueError("X must have shape (n,) or (n, k)")
+        m = 1 if X.ndim == 1 else X.shape[1]
+        if m != self.n_features_in_:
+            raise ValueError(f"X has {m} features, but SymbolicRegressor was fitted with "
+                             f"{self.n_features_in_} features")
+        if X.ndim == 2 and m == 1:
+            X = X[:, 0]
         out = np.asarray(self.best_tree_.evaluate(X), dtype=np.float64)
-        return np.array(np.broadcast_to(out, X.shape), dtype=np.float64)
+        return np.array(np.broadcast_to(out, X.shape[:1]), dtype=np.float64)
 
     def __str__(self) -> str:
         return getattr(self, "expression_", None) or object.__repr__(self)

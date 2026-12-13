@@ -67,7 +67,7 @@ def test_methods_mapping():
 
 
 def test_public_api():
-    assert relaxgen.__version__ == "1.0.0"
+    assert relaxgen.__version__ == "1.1.0"
     assert set(relaxgen.__all__) == {
         "__version__", "OptimizeResult", "BaseOptimizer",
         "GeneticAlgorithm", "QuantumGeneticAlgorithm", "DifferentialEvolution", "EDA", "SymbolicRegressor",

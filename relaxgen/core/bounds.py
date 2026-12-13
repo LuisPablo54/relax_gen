@@ -40,3 +40,44 @@ def normalize_bounds(bounds: ArrayLike) -> np.ndarray:
     if np.any(arr[:, 0] >= arr[:, 1]):
         raise ValueError("each bound must satisfy low < high")
     return arr
+
+
+def normalize_integrality(integrality: ArrayLike | None, bounds: np.ndarray) -> np.ndarray | None:
+    """Validate the integer-variable mask.
+
+    Parameters
+    ----------
+    integrality : array_like or None
+        1-D sequence of ``d`` booleans (or 0/1); ``True`` marks an integer variable.
+    bounds : numpy.ndarray
+        Normalized bounds of shape ``(d, 2)``.
+
+    Returns
+    -------
+    numpy.ndarray or None
+        Boolean mask, or ``None`` when no variable is integer.
+
+    Raises
+    ------
+    ValueError
+        If the mask is malformed or an integer variable has no integer value within its bounds.
+    """
+    if integrality is None:
+        return None
+    error = "integrality must be a 1-D sequence of d booleans"
+    try:
+        arr = np.asarray(integrality)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(error) from exc
+    d = bounds.shape[0]
+    if arr.ndim != 1 or arr.shape[0] != d or arr.dtype.kind not in "biu":
+        raise ValueError(error)
+    if arr.dtype.kind != "b" and not np.all((arr == 0) | (arr == 1)):
+        raise ValueError(error)
+    mask = arr.astype(bool)
+    if not mask.any():
+        return None
+    for j in np.flatnonzero(mask):
+        if np.ceil(bounds[j, 0]) > np.floor(bounds[j, 1]):
+            raise ValueError(f"integer variable {j} has no integer value within its bounds")
+    return mask

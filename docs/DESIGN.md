@@ -1,9 +1,12 @@
-# RelaxGEN 1.0 — Especificación de diseño (Fase 1)
+# RelaxGEN — Especificación de diseño (Fase 1: 1.0.0 · Fase 2: 1.1.0)
 
 Contrato único entre QA (`tests/`) e Implementación (`relaxgen/`, `pyproject.toml`, `.gitignore`, README).
 Si algo no está aquí, la Implementación elige y QA **no** lo prueba. Las palabras "DEBE" son normativas.
 
 ## 1. Principios, responsabilidades y layout
+
+> (Fase 2) Módulos nuevos `relaxgen/core/ranking.py`, `relaxgen/core/state.py`, `relaxgen/core/boundary.py` y
+> exports nuevos: ver §11 y §17. `__version__ = "1.1.0"`; `relaxgen.__all__` NO cambia.
 
 - **Núcleo (`relaxgen/core/`)**: todo lo que comparten los optimizadores: resultado, bounds, envoltura de la función
   objetivo (vectorización, conteo `nfev`, NaN/inf, min/max), semilla, validación de hiperparámetros, seguimiento del
@@ -56,6 +59,9 @@ No existen `GEN`, `RelaxGEN`, `alg_*` ni el paquete `relax_gen`.
 
 ### 2.1 `OptimizeResult` (`relaxgen/core/result.py`)
 
+> (Fase 2) Campos nuevos con default (`status`, `constraint_violation`, `feasible`, `violation_history`), `nit` =
+> generaciones **completadas** y mensajes nuevos: ver §11.6. Todo lo de abajo sigue vigente sin funcionalidades nuevas.
+
 ```python
 @dataclass
 class OptimizeResult:
@@ -95,6 +101,8 @@ orden, con mensajes que comienzan exactamente así (QA usa `match=` con estos pr
 | algún `low >= high` | `"each bound must satisfy low < high"` |
 
 ### 2.3 Función objetivo (`relaxgen/core/objective.py`)
+
+> (Fase 2) Nuevos `evaluate`, `transform`, restricciones e integrality: ver §11.2. `__call__` se conserva.
 
 ```python
 class Objective:
@@ -154,6 +162,8 @@ generaciones; `int N >= 1` → cada N; negativo → `ValueError`; otro tipo → 
 
 ### 2.7 Seguimiento del mejor (`relaxgen/core/tracking.py`)
 
+> (Fase 2) `update(X, F, V=None)`, `record` devuelve `bool` (parar) y criterios de parada: ver §11.4.
+
 ```python
 class BestTracker:
     def __init__(self, objective: Objective, *, name: str, generations: int, log_every: int) -> None
@@ -167,6 +177,9 @@ Los algoritmos llaman `update` tras cada evaluación y `record(0)` tras la pobla
 cada generación `k` (exactamente `generations + 1` veces).
 
 ### 2.8 `BaseOptimizer` (`relaxgen/core/base.py`)
+
+> (Fase 2) Parámetros nuevos de constructor (`max_nfev`, `target`, `patience`, `tol`) y del problema
+> (`constraints`, `eq_constraints`, `eq_tol`, `integrality`, `callback`): ver §11.1 y §11.7.
 
 ```python
 class BaseOptimizer(abc.ABC):
@@ -187,6 +200,8 @@ algorithm=type(self).__name__)`. Las subclases validan `population_size`/`genera
 `generations >= 1` en todos los algoritmos.
 
 ## 3. Algoritmos
+
+> (Fase 2) Operadores, `strategy`, `boundary`, `model` y puntos de comparación con Deb: ver §12–§16.
 
 Notación: `N = population_size`, `G = generations`, `d` = nº de variables (filas de bounds). Fitness interno `F`
 (menor es mejor). Ordenaciones con `np.argsort(F, kind="stable")`.
@@ -305,6 +320,7 @@ Rangos: `population_size >= 2`; `generations >= 1`; `max_depth` en `[1, 12]`; `t
 `[2, population_size]`; `crossover_rate`, `mutation_rate` en `[0, 1]`; `parsimony_coefficient >= 0`;
 `constant_range` par de floats finitos con `low < high` (si no, `ValueError`; si no es par de números, `TypeError`).
 - `X`: shape `(n,)` o `(n, 1)`; otra forma → `ValueError` (multivariable es Fase 2; los nombres de la API no cambiarán).
+  (Fase 2) `X` `(n, k)` permitido y `function_set`: ver §16.
   `y`: `(n,)`; `len(y) != n`, `n == 0`, o valores no finitos en X/y → `ValueError`.
 - `predict` antes de `fit` → `RuntimeError("This SymbolicRegressor instance is not fitted yet")`. Aplica la misma
   validación de forma a X.
@@ -343,6 +359,8 @@ class Node:
   nuevo `get_depth`; constantes se formatean con `.4g`. `protected_div(10, 0) == 1`, `protected_div(10, 1e-4) == 1`.
 
 ## 4. API atajo (`relaxgen/api.py`)
+
+> (Fase 2) Firma ampliada: ver §17.1. `METHODS` no cambia.
 
 ```python
 METHODS: dict[str, type[BaseOptimizer]] = {
@@ -395,6 +413,8 @@ def curve_fit_objective(model: str | Callable[[np.ndarray, np.ndarray], np.ndarr
 | salida por `print` | silencioso; `verbose=True` usa el logger `"relaxgen"` |
 
 ## 7. Empaquetado
+
+> (Fase 2) `version = "1.1.0"`; nada más cambia en `pyproject.toml`.
 
 `pyproject.toml` final (secciones relevantes):
 ```toml
@@ -504,3 +524,431 @@ retorno no escalar → `TypeError`; forma vectorizada incorrecta → `ValueError
    (estilo scipy para DE) aunque difieran; unificar sería otra ruptura.
 5. **EDA univariado** converge mal en problemas con variables correlacionadas (ajuste polinómico): se documenta que DE
    es el recomendado para ajuste de curvas. Un EDA con covarianza completa sería Fase 2.
+
+---
+
+# FASE 2 — RelaxGEN 1.1.0 (extensibilidad y adaptabilidad)
+
+## 10. Principios y compatibilidad
+
+- **Compatibilidad bit a bit.** Con los defaults nuevos (o con `constraints`/`eq_constraints` vacíos, `integrality`
+  `None` o todo `False`, `callback=None`), `x`, `fun`, `nfev`, `nit` e `history` son **idénticos** a 1.0 (comparación
+  con `==`) para los 4 optimizadores y `SymbolicRegressor` con 1 variable. Reglas DEBE:
+  1. Una funcionalidad desactivada **no consume** el `rng` y no cambia el orden de los consumos de 1.0.
+  2. Sin restricciones `V is None` en todo el núcleo y cada helper de §11.3 cae **exactamente** en la operación de 1.0
+     (`np.argsort(F, kind="stable")`, `np.argmin(F)`, `F_trial <= F`, la misma matriz `F` sin copiar).
+  3. Sin integrality, `Objective.transform(X)` devuelve el mismo objeto `X`.
+  4. Los defaults nuevos reproducen 1.0: `crossover="one_point"`, `mutation="bit_flip"`, `strategy="rand/1/bin"`,
+     `boundary="clip"`, `model="univariate"`, `function_set=("+", "-", "*", "/")`.
+- **Responsabilidades**: las reglas de Deb, la integralidad, las restricciones, la parada y el callback viven en el núcleo
+  (§11). Los algoritmos solo: (a) llaman `objective.evaluate`, (b) llaman `objective.transform` antes de evaluar,
+  (c) comparan con los helpers de §11.3, (d) hacen `if tracker.record(k): return`.
+- `relaxgen.__all__` no cambia (los tipos nuevos se importan de `relaxgen.core`). `__version__ = "1.1.0"`.
+
+## 11. Núcleo (Fase 2)
+
+### 11.1 Parámetros del problema
+
+`BaseOptimizer.minimize` / `maximize` (mismo orden en ambos; todo keyword-only salvo `func`, `bounds`):
+
+```python
+def minimize(self, func: Callable, bounds: ArrayLike, *, vectorized: bool = False,
+             constraints: Callable | Sequence[Callable] | None = None,
+             eq_constraints: Callable | Sequence[Callable] | None = None,
+             eq_tol: float = 1e-4,
+             integrality: ArrayLike | None = None,
+             callback: Callable[[GenerationState], bool | None] | None = None) -> OptimizeResult
+```
+Orden de validación en `_run` (todo antes de crear el `rng`): `func` callable → `normalize_bounds` →
+`normalize_constraints(constraints, "constraints")` → `normalize_constraints(eq_constraints, "eq_constraints")` →
+`check_float("eq_tol", eq_tol, low=0.0)` + finito (`ValueError` si inf) → `normalize_integrality(integrality, bounds)` →
+`callback` `None` o callable, si no `TypeError("callback must be callable")`.
+
+### 11.2 `Objective` (Fase 2)
+
+```python
+class Objective:
+    def __init__(self, func, *, vectorized=False, maximize=False,
+                 constraints: tuple[Callable, ...] = (), eq_constraints: tuple[Callable, ...] = (),
+                 eq_tol: float = 1e-4, integrality: np.ndarray | None = None,
+                 bounds: np.ndarray | None = None) -> None
+    has_constraints: bool        # len(constraints) + len(eq_constraints) > 0
+    def evaluate(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]   # (F, V); V None si no hay restricciones
+    def __call__(self, X: np.ndarray) -> np.ndarray                             # = evaluate(X)[0] (compat 1.0)
+    def transform(self, X: np.ndarray) -> np.ndarray                            # redondeo de enteros (§13)
+    def to_user(self, value): ...                                               # sin cambios
+```
+- `evaluate`: primero la función objetivo para todo el lote (como 1.0, `nfev += n`), después cada restricción en el
+  orden dado. `nfev` NO cuenta evaluaciones de restricciones.
+- Restricción de desigualdad `g`: factible si `g(x) <= 0`. Igualdad `h`: factible si `|h(x)| <= eq_tol`.
+  Por individuo: `g(x_i.copy())` → `np.asarray(r, dtype=float).ravel()` (escalar o 1-D de `m >= 1` valores);
+  `None`, complejo o no convertible → `TypeError("constraint function must return real values")`.
+  Vectorizado (mismo flag que el objetivo): `g(X.copy())` → shape `(n,)` o `(n, m)`; otra →
+  `ValueError("vectorized constraint must return an array of shape (n,) or (n, m), got shape <shape>")`.
+- Violación total por individuo (escala independiente de min/max):
+  `V_i = Σ_j max(0, g_j) + Σ_k max(0, |h_k| − eq_tol)`; cualquier NaN/±inf en las restricciones de `i` → `V_i = +inf`.
+  `V` es float64 `(n,)`, `>= 0`. Factible ⇔ `V_i == 0`.
+- `normalize_constraints(value, name) -> tuple[Callable, ...]` (`relaxgen/core/objective.py`): `None` → `()`;
+  callable → `(value,)`; secuencia (list/tuple) de callables → tupla (vacía permitida = sin restricciones); otro →
+  `TypeError(f"{name} must be a callable or a sequence of callables")`.
+
+### 11.3 Comparación con reglas de Deb (`relaxgen/core/ranking.py`)
+
+Orden de Deb: factible ≺ infactible; entre infactibles, menor `V`; entre factibles, menor `F` interno.
+
+```python
+def deb_fitness(F: np.ndarray, V: np.ndarray | None) -> np.ndarray
+def best_index(F: np.ndarray, V: np.ndarray | None) -> int
+def better_or_equal(F1, V1, F2, V2) -> np.ndarray      # bool, elemento a elemento
+```
+- `deb_fitness`: `V is None` → devuelve **el mismo objeto** `F`. Si no, escalar sin coeficientes (Deb 2000):
+  `f_max` = máximo de `F` entre los factibles con `F` finito (0.0 si no hay); `S = where(V == 0, F, f_max + V)`.
+  Propiedad: ordenar `S` respeta el orden de Deb (todo infactible queda detrás de todo factible).
+- `best_index`: `V is None` → `int(np.argmin(F))`; si no `int(np.lexsort((F, V))[0])` (primer índice en empates).
+- `better_or_equal`: `V1 is None` (y `V2 is None`) → `F1 <= F2`; si no `(V1 < V2) | ((V1 == V2) & (F1 <= F2))`.
+- Uso obligatorio por algoritmo (cada comparación de 1.0 se sustituye así; con `V None` es idéntico):
+
+| Algoritmo | Punto de comparación | 1.1 |
+|---|---|---|
+| GA | élite, torneo, ranking, ruleta, `selection` callable | sobre `S = deb_fitness(F, V)` en lugar de `F` |
+| GA | élites conservan `F` y `V` | se concatenan `F[elite]` y `V[elite]` (si `V` no es None) |
+| QGA | mejor histórico (bits para la rotación) | `tracker` (lexicográfico); sin otra comparación |
+| DE | reemplazo | `better_or_equal(F_trial, V_trial, F, V)` |
+| DE | `x_best` de las estrategias `best/*`, `current-to-best/*` | `best_index(F, V)` de la población al inicio de la generación |
+| EDA | élite (finitos) y pesos BUMDA | `S = deb_fitness(F, V)`; élite = `order[np.isfinite(S[order])][:k]`, `w = S_thr − S + 1` |
+| EDA | mejor reinsertado | `tracker.x`, `tracker.f`, `tracker.v` |
+| Todos | mejor histórico | `BestTracker.update(X, F, V)` (§11.4) |
+
+### 11.4 `BestTracker` (Fase 2) y criterios de parada
+
+```python
+class BestTracker:
+    def __init__(self, objective, *, name, generations, log_every,
+                 callback=None, max_nfev: int | None = None, evals_per_generation: int = 0,
+                 target: float | None = None, patience: int | None = None, tol: float = 0.0) -> None
+    x; f; index                         # como 1.0
+    v: float                            # violación del mejor (inicia +inf; 0.0 si V is None)
+    history: list[float]; violation_history: list[float]
+    nit: int                            # última generación registrada
+    status: str                         # inicia "max_generations"
+    def update(self, X, F, V=None) -> None
+    def record(self, generation: int) -> bool    # True ⇒ el algoritmo debe terminar YA
+```
+- `update` con `V None`: exactamente 1.0 (y `v = 0.0`). Con `V`: `i = best_index(F, V)`; reemplaza si
+  `x is None` o `V[i] < v` o (`V[i] == v` y `F[i] < f`). `index` como en 1.0.
+- `record(k)`, en este orden: (1) `history.append(f)`, `violation_history.append(v)`, `nit = k`, log como 1.0;
+  (2) si hay `callback`: construir `GenerationState` y llamarlo; si devuelve un valor verdadero (`bool(ret)`) o lanza
+  `StopIteration` → `status = "callback"`, `return True` (otras excepciones se propagan);
+  (3) `target` (escala de usuario): si `v == 0` y `to_user(f) <= target` (minimize) / `>= target` (maximize) →
+  `"target"`; (4) `patience`: si `k >= patience`, con `f_old = history[k − patience]`, `v_old = violation_history[k − patience]`:
+  estancado si `v == v_old` y `mejora <= tol`, donde `mejora = 0.0 if f_old == f else f_old − f` → `"stagnation"`;
+  (5) si `k < generations` y `max_nfev` y `objective.nfev + evals_per_generation > max_nfev` → `"max_nfev"`;
+  si ninguno, `return False`. En `k == generations` nunca se cambia `status` salvo por (2)–(4).
+- Los algoritmos llaman `if tracker.record(k): return` para `k = 0` (tras la población inicial) y cada generación.
+  Consecuencias: `nit` = generaciones completadas; `len(history) == nit + 1`; una corrida detenida en `nit` tiene
+  `history` (y `x` del mejor) iguales al prefijo `[:nit + 1]` de la corrida completa con la misma semilla;
+  `nfev <= max_nfev` siempre.
+- `evals_per_generation` lo da cada algoritmo (`BaseOptimizer._evals_per_generation()`, §11.7): GA `N − elitism`,
+  QGA `N`, DE `N`, EDA `N − 1`.
+
+### 11.5 Callback (`relaxgen/core/state.py`)
+
+```python
+@dataclass(frozen=True)
+class GenerationState:
+    generation: int                 # 0 = población inicial
+    x: np.ndarray                   # mejor histórico (escala de búsqueda, enteros redondeados)
+    fun: float                      # escala de usuario
+    constraint_violation: float
+    feasible: bool
+    nfev: int
+    history: np.ndarray             # escala de usuario, shape (generation + 1,)
+    population: np.ndarray          # último X pasado a tracker.update, (n, d)
+    population_fun: np.ndarray      # escala de usuario, (n,)
+    population_violation: np.ndarray   # (n,), ceros sin restricciones
+```
+Todos los arrays son copias con `flags.writeable = False`. Solo se construye si hay callback (no consume `rng`).
+Para `SymbolicRegressor`: `RegressionState(generation: int, expression: str, fitness: float, best_tree: Node (copia),
+history: np.ndarray)`, mismo módulo, mismas reglas de retorno.
+
+### 11.6 `OptimizeResult` (Fase 2)
+
+Campos de 1.0 sin cambios + (al final, con default, para que la construcción manual de 1.0 siga funcionando):
+```python
+    status: str = "max_generations"     # "max_generations" | "max_nfev" | "target" | "stagnation" | "callback"
+    constraint_violation: float = 0.0   # V del mejor
+    feasible: bool = True               # constraint_violation == 0
+    violation_history: np.ndarray | None = None   # en resultados de optimizadores: shape (nit + 1,) (ceros sin restricciones)
+```
+- `nit` = generaciones completadas (`tracker.nit`). `history`, `violation_history`: longitud `nit + 1`.
+- `success = isfinite(fun) and feasible`. `message`: si `fun` no finito → `"No finite objective value was found."`;
+  si no factible → `"No feasible solution was found."`; si no, según `status`:
+  `"Maximum number of generations reached."` · `"Maximum number of function evaluations reached."` ·
+  `"Target objective value reached."` · `"No improvement greater than tol in the last {patience} generations."` ·
+  `"Stopped by callback."`.
+- Monotonía: sin restricciones igual que 1.0. Con restricciones lo monótono es el par lexicográfico
+  (`violation_history`, `history` interno); `history` sola puede empeorar al pasar de infactible a factible.
+- `__repr__`: añade líneas `status`, `constraint_violation`, `feasible` (resto igual).
+
+### 11.7 `BaseOptimizer` (Fase 2)
+
+```python
+def __init__(self, *, population_size, generations, seed=None, verbose=False,
+             max_nfev: int | None = None, target: float | None = None,
+             patience: int | None = None, tol: float = 0.0) -> None
+def _evals_per_generation(self) -> int     # default population_size; GA y EDA lo sobrescriben
+```
+Validación (constructor): `max_nfev` `None` o int `>= population_size` (`check_int`); `target` `None` o real finito
+(`TypeError` si no es real, `ValueError` si NaN/inf); `patience` `None` o int `>= 1`; `tol` real `>= 0` y finito.
+Todas las subclases aceptan y reenvían estos 4 parámetros. Los criterios desactivados no cambian nada (§10).
+`_run`: crea `Objective(...)` con los parámetros de §11.1, `BestTracker` con los criterios, llama `_optimize` y arma
+el resultado con `nit = tracker.nit`, `status`, `constraint_violation = tracker.v`, `feasible = tracker.v == 0`,
+`violation_history = np.array(tracker.violation_history)`. Si verbose, se loguea el motivo de parada.
+
+## 12. Restricciones (semántica de usuario)
+
+- Funcionan en los 4 optimizadores, por individuo y vectorizado, con `minimize` y `maximize`, con integrality (las
+  restricciones reciben el `x` redondeado) y con callback (`GenerationState.constraint_violation`).
+- `res.x` es el mejor según Deb aunque sea infactible (`success=False`, `feasible=False`). `target` solo se
+  considera alcanzado con un mejor factible.
+- Sin coeficientes de penalización. La violación suma valores de restricciones en sus unidades: el usuario debe
+  normalizarlas si tienen escalas muy distintas (documentar en README).
+- `eq_tol` solo afecta a `eq_constraints`.
+
+## 13. Variables enteras (`integrality`)
+
+`normalize_integrality(integrality, bounds) -> np.ndarray | None` (`relaxgen/core/bounds.py`):
+- `None` → `None`. Si no, `np.asarray(integrality)`; DEBE ser 1-D de longitud `d` con dtype bool o enteros en {0, 1};
+  si no → `ValueError("integrality must be a 1-D sequence of d booleans")`. Todo `False` → `None` (sin efecto).
+- Para cada `j` entera: si `ceil(low_j) > floor(high_j)` →
+  `ValueError(f"integer variable {j} has no integer value within its bounds")`.
+- `Objective.transform(X)`: copia de `X` con `X[:, j] = clip(np.rint(X[:, j]), ceil(low_j), floor(high_j))` para cada
+  `j` entera (half-to-even). Se aplica antes de evaluar, y el `X` transformado es el que se guarda en la población,
+  el `tracker` y `res.x` (lamarckiano). En GA/QGA el genotipo binario no cambia; se transforma el `X` decodificado.
+- Puntos de llamada: DE (población inicial y `U` tras `boundary`), EDA (inicial y muestras tras `boundary`),
+  GA/QGA (tras `decode_binary`). `nfev` no cambia. `res.x[j]` es un float con valor entero exacto.
+
+## 14. Operadores personalizables y `boundary`
+
+### 14.1 `GeneticAlgorithm` (parámetros nuevos)
+
+| Parámetro | Tipo | Default | Valores |
+|---|---|---|---|
+| `selection` | str \| callable | `"tournament"` | + callable `selection(fitness, n_parents, rng) -> ndarray` |
+| `crossover` | str \| callable | `"one_point"` | `"one_point"`, `"two_point"`, `"uniform"`, callable |
+| `mutation` | str \| callable | `"bit_flip"` | `"bit_flip"`, callable |
+
+Tipo inválido → `TypeError`; para `crossover`/`mutation` numéricos el mensaje DEBE decir
+`"crossover must be a str or a callable; use crossover_rate for the probability"` /
+`"mutation must be a str or a callable; use mutation_rate for the per-bit probability"`. String desconocido →
+`ValueError` listando válidos. `tournament_size` solo se valida si `selection == "tournament"`.
+Orden de consumo del `rng` por generación (fijo): selección → `cross = rng.random(n_pairs) < crossover_rate` →
+operador de cruce → operador de mutación.
+- `two_point`: si `L > 1`, `c = np.sort(rng.integers(1, L, size=(n_pairs, 2)), axis=1)`; se intercambian los bits
+  `c0 <= j < c1` de las parejas con `cross` (cortes iguales ⇒ sin intercambio). `L == 1` ⇒ sin cruce, sin consumo.
+- `uniform`: `swap = cross[:, None] & (rng.random((n_pairs, L)) < 0.5)`.
+- Callables (reciben copias; valores 0/1; se convierten a `uint8`):
+  - `selection(fitness: ndarray (N,), n_parents: int, rng) -> ndarray (n_parents,)` de enteros en `[0, N)`.
+    `fitness = deb_fitness(F, V)` (interno, menor es mejor, puede tener `inf`). Si no →
+    `ValueError("selection callable must return n_parents integer indices in [0, population_size)")`.
+  - `crossover(parents_a: ndarray (p, L), parents_b: ndarray (p, L), rng) -> tuple[ndarray, ndarray]`, llamado una vez
+    por generación solo con las `p = cross.sum()` parejas que cruzan (no se llama si `p == 0`). Si no →
+    `ValueError("crossover callable must return two arrays of shape (p, L) with values 0/1")`.
+  - `mutation(children: ndarray (n_off, L), rate: float, rng) -> ndarray (n_off, L)`; `rate` = tasa efectiva. Si no →
+    `ValueError("mutation callable must return an array of shape (n_off, L) with values 0/1")`.
+
+### 14.2 `DifferentialEvolution`: `strategy` y `boundary`
+
+| Parámetro | Default | Valores |
+|---|---|---|
+| `strategy` | `"rand/1/bin"` | `"rand/1/bin"`, `"best/1/bin"`, `"current-to-best/1/bin"`, `"rand/2/bin"` |
+| `boundary` | `"clip"` | `"clip"`, `"reflect"`, `"random"` |
+
+`"rand/2/bin"` exige `population_size >= 6` (`ValueError` en el constructor; mensaje contiene `"rand/2/bin"`).
+Índices: la misma matriz que 1.0, `r = argsort(rng.random((N, N − 1)), axis=1)[:, :5]` (`:3` en 1.0 es equivalente:
+mismas columnas iniciales y mismo consumo); `r += r >= rows[:, None]`. `b = best_index(F, V)` al inicio de la generación.
+- rand/1: `x_r0 + F(x_r1 − x_r2)` · best/1: `x_b + F(x_r0 − x_r1)` · current-to-best/1:
+  `x_i + F(x_b − x_i) + F(x_r0 − x_r1)` · rand/2: `x_r0 + F(x_r1 − x_r2) + F(x_r3 − x_r4)`.
+- Luego `j_rand`, `mask` (igual que 1.0), `U = where(mask, V, X)` → `apply_boundary` → `transform` → `evaluate`.
+
+`apply_boundary(X, bounds, mode, rng) -> np.ndarray` (`relaxgen/core/boundary.py`), mismo para DE y EDA:
+- `clip`: `np.clip(X, low, high)` (1.0, sin `rng`).
+- `reflect`: reflexión periódica exacta, sin `rng`: `w = high − low`; `y = np.mod(X − low, 2w)`;
+  `y = where(y > w, 2w − y, y)`; `X' = low + y` (dentro de bounds para cualquier exceso).
+- `random`: `R = rng.uniform(low, high, size=X.shape)` (siempre la matriz completa); `X' = where(fuera, R, X)`.
+- Modo inválido → `ValueError` en el constructor (`check_choice("boundary", ...)`).
+
+### 14.3 `EDA`: `boundary`
+Mismos valores y helper; se aplica a las `N − 1` muestras antes de `transform`. Default `"clip"` = 1.0.
+
+## 15. EDA multivariante
+
+Parámetros nuevos de `EDA`: `model: str = "univariate"` (`"univariate"` | `"multivariate"`) y
+`covariance_scale: float = 1.5` en `[1, 3]` (se valida siempre, solo se usa en multivariante).
+Multivariante, por generación (élite, pesos `w` y reinicio uniforme si `< 2` finitos idénticos al univariado):
+1. `μ = w @ E / Σw`; `D = E − μ`; `C = covariance_scale · (w[:, None] · D).T @ D / Σw + diag((min_sigma · width)²)`.
+2. Tope por variable: `s = sqrt(diag C)`; `c = minimum(1, (width / 2) / s)`; `C = C · outer(c, c)`.
+3. `Lc = np.linalg.cholesky(C)`; si `LinAlgError`, reintentar con `C + diag((min_sigma·width)²) · 10^j`, `j = 1..6`;
+   si sigue fallando, `Lc = diag(sqrt(diag C))`. Determinista, sin `rng`.
+4. `X_new = μ + rng.standard_normal((N − 1, d)) @ Lc.T` → `apply_boundary` → `transform`.
+`covariance_scale > 1` contrarresta el colapso prematuro de la covarianza (prototipo: con 1.0, la esfera con óptimo
+en (4.9,…) en `[-5, 5]⁵` se estanca en ~2; con 1.5 llega a ~1e-10). Mejora el ajuste polinómico: MSE ~1e-8 vs ~5.
+
+## 16. GP multivariable y `function_set`
+
+### 16.1 Nodos y operadores (`relaxgen/algorithms/symbolic_regression.py`)
+```python
+OPERATORS            # sin cambios: los 4 binarios de 1.0
+UNARY_OPERATORS: dict[str, Callable] = {"sin": np.sin, "cos": np.cos, "exp": protected_exp,
+                                        "log": protected_log, "sqrt": protected_sqrt, "neg": np.negative}
+def protected_exp(a):   # exp(minimum(a, 100.0))
+def protected_log(a):   # log(|a|) donde |a| > 1e-3, si no 0.0
+def protected_sqrt(a):  # sqrt(|a|)
+```
+(escalar → float, array → array; con `np.errstate(all="ignore")`). Re-exportar todos en `relaxgen.algorithms`.
+- Variables: `"x"` (alias de la columna 0) y `"x{j}"` (`j` sin ceros a la izquierda).
+- `Node.evaluate(x)`: si `np.ndim(x) == 2` (`(n, k)`): `"x"`/`"x0"` → `x[:, 0]`, `"xj"` → `x[:, j]` (`j >= k` →
+  `ValueError(f"variable 'x{j}' is out of range for {k} features")`), constante → `np.full(n, v)`. Si `x` es escalar o 1-D:
+  comportamiento 1.0; `"x0"` ≡ `"x"`; `"xj"` con `j >= 1` → mismo `ValueError` con `k = 1`.
+  Operador con nº de hijos distinto de su aridad → `ValueError(f"operator {op!r} expects {a} operand(s), got {m}")`.
+  Valor desconocido → `ValueError` (1.0).
+- `to_string(feature_names: Sequence[str] | None = None)`: unarios `f"{op}({hijo})"` (p.ej. `"neg(x)"`); con nombres,
+  `"x"` → `names[0]`, `"xj"` → `names[j]`.
+
+### 16.2 `SymbolicRegressor` (Fase 2)
+Constructor: `+ function_set: Sequence[str] = ("+", "-", "*", "/")`, `target: float | None = None`,
+`patience: int | None = None`, `tol: float = 0.0` (mismas reglas de §11.7, `target` sobre `fitness_` penalizado:
+para si `best_fitness <= target`). `function_set`: secuencia no vacía de strings únicos de `OPERATORS ∪
+UNARY_OPERATORS` (un `str` suelto o no-strings → `TypeError`; vacío, repetido o desconocido → `ValueError`).
+Los operadores se eligen de `list(function_set)` en el orden dado (`ops[rng.integers(len(ops))]`, como 1.0) y se
+crean `aridad` hijos.
+
+```python
+def fit(self, X, y, *, feature_names: Sequence[str] | None = None,
+        callback: Callable[[RegressionState], bool | None] | None = None) -> SymbolicRegressor
+```
+- `X`: `(n,)` ⇒ `k = 1`; `(n, k)`, `k >= 1`; `ndim > 2` → `ValueError("X must have shape (n,) or (n, k)")`.
+  Resto de validaciones de y/finitud como 1.0.
+- Terminal variable: `k == 1` → `Node("x")` (sin consumo extra, = 1.0); `k > 1` → `Node(f"x{rng.integers(k)}")`,
+  sorteado después del `rng.random() < 0.5` de 1.0. Con `k == 1` se evalúa con `X` 1-D (bit a bit 1.0).
+- `feature_names`: `None` → `("x",)` si `k == 1`, si no `("x0", …)`. Si se da: `k` strings no vacíos y únicos
+  (`TypeError` si no son strings, `ValueError("feature_names must contain k unique non-empty strings")`).
+- Atributos nuevos: `n_features_in_ = k`, `feature_names_in_: tuple[str, ...]`, `n_generations_` (completadas),
+  `stop_reason_` (`"max_generations"` | `"target"` | `"stagnation"` | `"callback"`). `expression_ =
+  best_tree_.to_string(feature_names_in_)`; `len(history_) == n_generations_ + 1`.
+- `predict(X)`: `k == 1` acepta `(n,)` o `(n, 1)`; `k > 1` exige `(n, k)`; si no
+  `ValueError(f"X has {m} features, but SymbolicRegressor was fitted with {k} features")` (`(n,)` cuenta como 1).
+- Callback y parada: como §11.4 pero sobre `fitness` (sin `max_nfev`, sin restricciones); `record` en generación 0 y
+  cada generación; detener antes de construir la siguiente generación.
+
+## 17. API, exports, empaquetado, README
+
+### 17.1 Atajos
+```python
+def minimize(func, bounds, method="de", *, vectorized=False, seed=None, verbose=False,
+             constraints=None, eq_constraints=None, eq_tol=1e-4, integrality=None, callback=None,
+             **options) -> OptimizeResult      # maximize: misma firma
+```
+Los parámetros del problema se pasan a `.minimize/.maximize`; `options` (incluidos `max_nfev`, `target`, `patience`,
+`tol`, `strategy`, `boundary`, `model`, `covariance_scale`, `crossover`, `mutation`, …) al constructor. `METHODS` sin
+cambios. Orden: validar `method` → construir (valida options) → correr (valida problema).
+
+### 17.2 Exports
+- `relaxgen.core` añade: `GenerationState`, `RegressionState`, `deb_fitness`, `best_index`, `better_or_equal`,
+  `apply_boundary`, `normalize_integrality`, `normalize_constraints`.
+- `relaxgen.algorithms` añade: `UNARY_OPERATORS`, `protected_exp`, `protected_log`, `protected_sqrt`.
+- `relaxgen.__all__` igual que 1.0. `pyproject.toml`: solo `version = "1.1.0"`.
+- README: sección "What's new in 1.1" con un ejemplo por funcionalidad (callback/early stopping, restricciones,
+  enteros, operadores/strategy/boundary, EDA multivariante, GP multivariable con `sin`) y nota de normalización de
+  restricciones. Los ejemplos DEBEN ejecutarse tal cual.
+
+## 18. Contrato para QA (Fase 2)
+
+Layout nuevo (nombres únicos; los archivos de 1.0 se conservan):
+```
+tests/data/golden_v1_0.json         tests/data/make_golden_v1_0.py   # script, no se colecciona
+tests/test_compat_v1_0.py
+tests/core/test_ranking.py  tests/core/test_stopping.py  tests/core/test_callback.py
+tests/core/test_constraints.py  tests/core/test_integrality.py  tests/core/test_boundary.py
+tests/algorithms/test_ga_operators.py  tests/algorithms/test_de_strategies.py
+tests/algorithms/test_eda_multivariate.py  tests/algorithms/test_gp_multivariate.py
+tests/test_api_phase2.py
+```
+
+**Golden 1.0.** `make_golden_v1_0.py` usa SOLO la API 1.0 y se ejecuta con
+`git worktree add /tmp/rg10 d8e1914 && PYTHONPATH=/tmp/rg10:tests python tests/data/make_golden_v1_0.py`
+(imprime/escribe `tests/data/golden_v1_0.json`; documentar el comando en el docstring). JSON con `json.dump`
+(floats con `repr`, round-trip exacto); solo casos con valores finitos. Por caso: `x`, `fun`, `nfev`, `nit`, `history`
+(o `expression`, `fitness`, `history` para GP). Casos (tamaños pequeños, todos < 0.2 s):
+1. Cada `method` de `METHODS`: `minimize(sphere, [(-5.12, 5.12)] * 3, population_size=10, generations=15)` con
+   seeds 0 y 123; `maximize(bump_1d, [(-2, 2)])` seed 1; `sphere_vectorized` con `vectorized=True` seed 0.
+2. GA: `selection` ∈ {tournament, ranking, roulette} × seed 0, `bits_per_variable=8`, `elitism=0`,
+   `mutation_rate=0.05` (ackley 2D).
+3. DE: `heat_exchanger` maximize, 20×20, seed 0. EDA: `curve_fit_objective("polynomial", data.csv)` 6 variables
+   `[(-20, 20)]`, 30×20, seed 0. QGA: ackley 2D 10×20 seed 0.
+4. GP: `y = 2x + 3` (`linspace(-10, 10, 30)`) 30×5, `max_depth=3`, seed 0; cuadrática con `X` `(n, 1)` seed 7.
+`test_compat_v1_0.py` re-ejecuta cada caso en 1.1 con los defaults y compara con `==`/`np.array_equal` (sin
+tolerancia). Además, cada caso se repite pasando explícitamente los defaults nuevos (`crossover="one_point"`,
+`strategy="rand/1/bin"`, `boundary="clip"`, `model="univariate"`, `function_set=("+","-","*","/")`,
+`constraints=[]`, `integrality=[False]*d`, `callback=lambda s: None`) y debe dar lo mismo.
+
+Presupuesto: suite completa < 90 s; cada test < 3 s; semillas fijas. Tolerancias (calibradas con prototipos en
+`scratchpad/arch2/`, margen amplio; QA elige semilla donde se cumpla si el valor observado está cerca del límite):
+
+| Caso | Configuración | Aserción |
+|---|---|---|
+| polinomio `data.csv`, `[(-20, 20)] * 6` | EDA `model="multivariate"` 200×300 | `fun < 1e-4` (obs. 1e-9–2e-8) |
+| esfera 5D óptimo 4.9 en `[(-5, 5)] * 5` | EDA multivariante 100×100 | `fun < 0.05` (obs. 5e-11–2e-2) |
+| g06: `f=(x0−10)³+(x1−20)³`, `g1=−(x0−5)²−(x1−5)²+100`, `g2=(x0−6)²+(x1−5)²−82.81`, bounds `[(13,100),(0,100)]` | DE 50×300 | `feasible`, `abs(fun + 6961.81388) < 0.1` (obs. 8/8 semillas) |
+| `min x0²+x1²`, `g = 1 − x0 − x1`, `[(-2, 2)] * 2` | GA 60×150; DE 30×100; EDA 50×100 | `feasible`; GA y EDA `fun < 0.55`, DE `abs(fun − 0.5) < 1e-3` |
+| `min x0²+x1²`, `h = x0 + x1 − 1`, `eq_tol=1e-4` | DE 30×150 | `feasible`, `abs(fun − 0.5) < 1e-3` |
+| `(x0−2.6)²+(x1+1.4)²+(x2−0.3)²`, `[(-5,5)]*3`, `integrality=[1,1,0]` | DE 30×100, EDA 50×100, GA 40×100, QGA 20×200 | `x[:2] == [3, −1]` exacto; DE/EDA `abs(fun − 0.32) < 1e-3`; GA `fun < 0.33`; QGA `fun < 0.5` (obs. 0.32–0.41) |
+| esfera 5D óptimo 4.9 | DE 30×150 × cada strategy × cada boundary | `fun < 1e-2` (obs. ≤ 5e-2 solo best/1+clip → usar `< 0.1` para ese par) |
+| `y = x0·x1 + x0`, `X ~ U(-3, 3)` (40×2, `default_rng(0)`) | GP 200×30, `max_depth=4` | `mse < 0.1·var(y)` (exacto en 3/4 semillas) |
+| `y = sin(x) + x`, `x = linspace(-3, 3, 40)` | GP 200×30, `max_depth=4`, `function_set` + `"sin","cos"` | `mse < 1e-6`; sin `sin` el MSE es > 0.1 |
+
+Tests obligatorios por funcionalidad:
+- **A. Parada/callback**: cada criterio produce su `status`/`message`; `nit < generations`; `len(history) == nit + 1`;
+  prefijo idéntico a la corrida completa; `nfev <= max_nfev` y fórmula de `nfev` con `nit`; callback recibe
+  generaciones `0..nit` consecutivas, arrays de solo lectura, `fun` en escala de usuario (maximize);
+  `StopIteration` detiene; excepción distinta se propaga; `callback=1` → `TypeError`; validación de los 4 parámetros
+  (`max_nfev < population_size` → `ValueError`); `target` con maximize usa `>=`; GP: callback, `target`, `patience`.
+- **B. Restricciones**: helpers de §11.3 con casos a mano (factible vs infactible, empates, `V None` ≡ 1.0);
+  por individuo vs vectorizado dan el mismo resultado; restricción que devuelve `(m,)`; `NaN` en restricción ⇒
+  `V = inf`; infactible total ⇒ `success False`, `message "No feasible solution was found."`; con maximize;
+  `violation_history` no creciente; monotonía lexicográfica; errores de §11.2 (tipo, forma, `eq_tol` negativo).
+- **C. Enteros**: `res.x[j]` entero exacto dentro de `[ceil(low), floor(high)]`; la función solo ve enteros en esas
+  posiciones (registrar llamadas); errores de §13; todo `False` ≡ 1.0; con restricciones.
+- **D. Operadores**: cada crossover/strategy/boundary corre, respeta bounds y `nfev`; callables válidos se usan
+  (p.ej. selección que siempre devuelve 0 ⇒ población converge) y retornos inválidos dan los `ValueError` de §14.1;
+  `crossover=0.5` en GA → `TypeError` con `"crossover_rate"`; `rand/2/bin` con N=5 → `ValueError`;
+  `apply_boundary` reflect/random dejan todo dentro de bounds y `clip`/`reflect` no consumen `rng`.
+- **E. EDA multivariante**: tolerancias de la tabla; `covariance_scale` fuera de `[1, 3]` → `ValueError`; d=1 funciona.
+- **F. GP**: multivariable, `feature_names` en `expression_`, `n_features_in_`, `predict` con k incorrecto,
+  `function_set` inválido, nodos unarios (`evaluate`, `to_string`, aridad errónea), `protected_*` en 0 y negativos.
+- **Compat**: `test_compat_v1_0.py` (arriba).
+
+Tests de 1.0 invalidados (inevitables, se actualizan en este PR; ninguno más):
+1. `tests/test_api.py::test_public_api` — `__version__ == "1.0.0"` → `"1.1.0"` (`__all__` no cambia).
+2. `tests/test_regressions.py::test_pyproject_version_and_dependencies` — versión `"1.1.0"`.
+3. `tests/test_packaging.py` (aserción `relaxgen.__version__ == "1.0.0"`, línea ~98) — `"1.1.0"`.
+4. `tests/algorithms/test_symbolic_regression.py::test_fit_invalid_data` — el caso `np.zeros((5, 2))` pasa a ser
+   válido (k = 2): se elimina de la lista y se cubre en `test_gp_multivariate.py`.
+
+## 19. Decisiones abiertas (Fase 2, con default elegido)
+
+1. **Nombres `crossover`/`mutation` del GA** (operadores) coinciden con los de DE (floats): se siguen el brief; el
+   mensaje de `TypeError` orienta a `crossover_rate`/`mutation_rate`. Alternativa: `crossover_operator`.
+2. **Integralidad lamarckiana** (el `x` redondeado se guarda en la población). Alternativa baldwiniana (solo se
+   redondea al evaluar) conserva más diversidad en DE/EDA; no fue necesaria en los prototipos.
+3. **Violación sin normalizar** (suma en unidades de cada restricción). Alternativa: normalizar por el máximo de la
+   población; cambia el orden de Deb entre infactibles y se deja para más adelante.
+4. **`covariance_scale = 1.5`** por defecto en EDA multivariante (calibrado: 1.0 colapsa, 2.0 pierde precisión).
+   Cerrada tras la revisión: sensible a la semilla (esfera con óptimo en 4.9: 7/8 semillas ~1e-10, 1/8 ~0.9 por
+   colapso prematuro); se documenta subir a 2.0 o usar DE. Escalado adaptativo de la varianza: Fase 3.
+5. **`patience` sobre el mejor histórico** con `tol` absoluto. Alternativa: `tol` relativo (`rtol`) en el futuro.
+6. **GP sin `max_nfev`** (no tiene `nfev` en 1.0); solo callback, `target` y `patience`.
+7. **El callback se llama también en la generación 0**, lo que permite `nit = 0` (p.ej. `target` alcanzado por la
+   población inicial).
+8. **Restricción que devuelve un array vacío** (cerrada): no aporta violación (`V_i` suma vacía = 0), útil con
+   listas de restricciones generadas dinámicamente. Documentado en el docstring de `minimize`.
