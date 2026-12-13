@@ -95,4 +95,4 @@ def test_readme_mentions_python_version(repo_root):
 
 
 def test_version_attribute():
-    assert relaxgen.__version__ == "1.0.0"
+    assert relaxgen.__version__ == "1.1.0"

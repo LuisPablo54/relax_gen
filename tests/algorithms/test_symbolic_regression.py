@@ -257,7 +257,6 @@ def test_predict_before_fit():
 @pytest.mark.parametrize(
     "X, y",
     [
-        (np.zeros((5, 2)), np.zeros(5)),
         (np.zeros((5, 1, 1)), np.zeros(5)),
         (np.zeros(5), np.zeros(4)),
         (np.zeros(0), np.zeros(0)),

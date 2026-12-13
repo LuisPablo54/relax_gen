@@ -29,7 +29,7 @@ def test_find_packages_includes_subpackages(repo_root):
 def test_pyproject_version_and_dependencies(repo_root):
     with open(repo_root / "pyproject.toml", "rb") as fh:
         data = tomllib.load(fh)
-    assert data["project"]["version"] == "1.0.0" == relaxgen.__version__
+    assert data["project"]["version"] == "1.1.0" == relaxgen.__version__
     assert data["project"]["dependencies"] == ["numpy>=1.24"]
     assert "packages" not in data.get("tool", {}).get("setuptools", {}) or not isinstance(
         data["tool"]["setuptools"]["packages"], list
