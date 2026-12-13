@@ -1,123 +1,102 @@
-# Author: Luis Iracheta
-# Artificial intelligence engineering
-# Universidad Iberoamericana León
+"""Quantum-inspired genetic algorithm."""
+
+from __future__ import annotations
+
 import numpy as np
-import pandas as pd
+
+from ..core.base import BaseOptimizer
+from ..core.objective import Objective
+from ..core.rng import SeedType
+from ..core.tracking import BestTracker
+from ..core.validation import check_float, check_int
+from .genetic import decode_binary
+
+_THETA_0 = np.pi / 4
+_THETA_MIN = 0.05
+_THETA_MAX = np.pi / 2 - 0.05
 
 
-# *****************************Class of algoritm cuantitative for rank***********************************
-class alg_quantum():
-    def __init__(self, funtion, population, num_qubits, cant_ciclos,
-                 mutation_percent, i_min,
-                    i_max, optimum):
-        self.funtion = funtion
-        self.population = population
-        self.num_qubits = num_qubits
-        self.cant_ciclos = cant_ciclos
-        self.mutation_percent = mutation_percent
-        self.i_min = i_min
-        self.i_max = i_max
-        self.optimum = optimum
+def observe(theta: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Collapse qubits with angles ``theta`` into bits, with ``P(bit = 1) = sin(theta)**2``.
+
+    Parameters
+    ----------
+    theta : numpy.ndarray
+        Qubit angles in ``[0, pi/2]``.
+    rng : numpy.random.Generator
+        Random generator.
+
+    Returns
+    -------
+    numpy.ndarray
+        Array of 0/1 (``uint8``) with the shape of ``theta``.
+    """
+    return (rng.random(theta.shape) < np.sin(theta) ** 2).astype(np.uint8)
 
 
-    def optimize(self):
-        print(f"\n[INFO] Starting Quantum algorithm")
-        self.quantum_amplitudes_population = self.quantum_amplitudes(self.population, self.num_qubits)
-        self.best_solution = None
-        self.best_fitness = float('-inf')
+class QuantumGeneticAlgorithm(BaseOptimizer):
+    """Quantum-inspired genetic algorithm (QGA).
 
-        for i in range(self.cant_ciclos):
-            self.solutions = self.generate_solutions(self.quantum_amplitudes_population)
-            self.fitness_population = self.fitness_quantum_population(self.solutions, self.i_min, self.i_max)
+    Each bit is a qubit with angle ``theta`` (``P(1) = sin(theta)**2``). Qubits are rotated
+    towards the best solution found so far and observed to produce binary individuals.
 
-            max_fitness_index = np.argmax(self.fitness_population)
-            if self.fitness_population[max_fitness_index] > self.best_fitness:
-                self.best_fitness = self.fitness_population[max_fitness_index]
-                self.best_solution = self.solutions[max_fitness_index]
+    Parameters
+    ----------
+    population_size : int, default 20
+        Number of quantum individuals (>= 1).
+    generations : int, default 100
+        Number of generations (>= 1).
+    bits_per_variable : int, default 16
+        Resolution of each variable, in ``[1, 52]``.
+    rotation_angle : float, default 0.05 * pi
+        Rotation step towards the best solution, in ``(0, pi/4]``.
+    mutation_rate : float, default 0.01
+        Per-qubit probability of being reset to equal superposition.
+    seed : int, numpy.random.Generator or None, default None
+        Random seed.
+    verbose : bool or int, default False
+        Log progress every 10 (``True``) or ``N`` generations.
 
-            self.quantum_amplitudes_population = self.rotacionGate(self.quantum_amplitudes_population, self.solutions, self.best_solution)
-            self.quantum_amplitudes_population = self.mutations_quantum_population(self.quantum_amplitudes_population, self.mutation_percent)
-        
-        best_population_decimal = self.decode_quantum_population(self.best_solution.reshape(1, -1), self.i_min, self.i_max)
-        best_individual = best_population_decimal[0] 
-        print(f"[INFO] Best solution found: {best_individual} with fitness: {self.best_fitness}")
-        print(f"[INFO] Ending Quantum algorithm\n")   
-        return best_individual
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from relaxgen import QuantumGeneticAlgorithm
+    >>> qga = QuantumGeneticAlgorithm(population_size=20, generations=200, seed=0)
+    >>> res = qga.minimize(lambda x: np.sum(x**2), bounds=[(-5.12, 5.12)] * 3)
+    >>> bool(res.fun < 1e-2)
+    True
+    """
 
+    _min_population_size = 1
 
-    def quantum_amplitudes(self, population, num_qubits):
-        amplitudes = np.full((population, num_qubits), 1 / np.sqrt(2))
-        return amplitudes
+    def __init__(self, *, population_size: int = 20, generations: int = 100,
+                 bits_per_variable: int = 16, rotation_angle: float = 0.05 * np.pi,
+                 mutation_rate: float = 0.01, seed: SeedType = None,
+                 verbose: bool | int = False) -> None:
+        super().__init__(population_size=population_size, generations=generations,
+                         seed=seed, verbose=verbose)
+        self.bits_per_variable = check_int("bits_per_variable", bits_per_variable,
+                                           min_value=1, max_value=52)
+        self.rotation_angle = check_float("rotation_angle", rotation_angle, low=0.0,
+                                          high=np.pi / 4, low_inclusive=False)
+        self.mutation_rate = check_float("mutation_rate", mutation_rate, low=0.0, high=1.0)
 
-    # Generate solutions to evaluate the quantum population to collapse the qubits into binary values
-    def generate_solutions(self, amplitudes):
-            [r, c] = amplitudes.shape
-            matrix_binary = np.zeros((r,c), dtype=int)
-            matrix_random = np.random.rand(r,c)
-            
-            # Collapse the qubits
-            for i in range(r):
-                for j in range(c):
-                    if matrix_random[i,j] < amplitudes[i,j]:
-                        matrix_binary[i,j] = 1
-                    else:
-                        matrix_binary[i, j] = 0
-            
-            return matrix_binary
-    
-    def decode_quantum_population(self, P, Imin, Imax):
-        # P: population binary
-        # Imin: min interval
-        # Imax: max interval
-        [r, c] = P.shape # r: number of individuals, c: number of genes
-        decimal = np.zeros(r)
-        rescaled_decimal = np.zeros(r)
+    def _optimize(self, objective: Objective, bounds: np.ndarray,
+                  rng: np.random.Generator, tracker: BestTracker) -> None:
+        N, b = self.population_size, self.bits_per_variable
+        L = bounds.shape[0] * b
+        theta = np.full((N, L), _THETA_0)
+        best_bits = None
 
-        for i in range(r):
-            for j in range(c):
-                # Transform from binary to integer decimal
-                decimal[i] = decimal[i] + P[i, j] * 2 ** (c - j - 1)
-                # Rescale the decimal value in the search space (0 to 2)
-                rescaled_decimal[i] = (Imax - Imin) * decimal[i] / (2 ** c - 1) + Imin
-        return rescaled_decimal
-
-    def fitness_quantum_population(self, population, Imin, Imax):
-        x = self.decode_quantum_population(population, Imin, Imax)
-        fitness = self.funtion(x)
-        return fitness
-    
-
-    # Evolution operators for quantum algorithm
-    def rotacionGate(self, P, soluciones, mejorSolucion, theta = 0.1):
-        [r, c] = P.shape
-        
-        for i in range(r):
-            for j in range(c):
-                if soluciones[i, j] != mejorSolucion[j]:
-                    if mejorSolucion[j] == 1:
-                        P[i, j] = P[i, j] + np.sin(theta) * (1 - P[i, j])
-                    else:
-                        P[i, j] = P[i, j] - np.sin(theta) * P[i, j]
-        
-        P = np.clip(P, 0.05, 0.95)
-        return P
-    
-    def mutations_quantum_population(self, population, mutation_percent):
-        [r, c] = population.shape
-        matrixAux = np.random.rand(r,c)
-        mascara = np.zeros((r, c), dtype=bool)
-
-        for i in range(r):
-            for j in range(c):
-                if matrixAux[i,j] < mutation_percent:
-                    mascara[i,j] = True
-                else:
-                    mascara[i,j] = False
-        
-        population = np.where(mascara, 1 - population, population)
-        return population
-
-    
-
-
-
+        for k in range(self.generations + 1):
+            if k > 0:
+                differs = bits != best_bits
+                step = np.where(best_bits == 1, self.rotation_angle, -self.rotation_angle)
+                theta = np.clip(theta + differs * step, _THETA_MIN, _THETA_MAX)
+                theta[rng.random(theta.shape) < self.mutation_rate] = _THETA_0
+            bits = observe(theta, rng)
+            X = decode_binary(bits, bounds, b)
+            tracker.update(X, objective(X))
+            if tracker.index is not None:
+                best_bits = bits[tracker.index].copy()
+            tracker.record(k)

@@ -4,20 +4,28 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "relax-gen"
-version = "0.4.1"
-description = "Optimization algorithms library focused on evolutionary methods"
+version = "1.0.0"
+description = "Bio-inspired optimization algorithms (GA, quantum GA, DE, EDA, genetic programming) with a simple API"
 readme = "README.md"
 authors = [
   { name = "Luis", email = "luisirach54@gmail.com" }
 ]
 requires-python = ">=3.11"
-dependencies = ["numpy", "pandas"]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
 
 [project.urls]
 "Repositorio" = "https://github.com/LuisPablo54/relax_gen"
 "Documentación" = "https://github.com/LuisPablo54/relax_gen/wiki"
 
-
 [tool.setuptools]
 license-files = ["LICENSE"]
-packages = ["relaxgen", "relax_gen"]
+
+[tool.setuptools.packages.find]
+include = ["relaxgen*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

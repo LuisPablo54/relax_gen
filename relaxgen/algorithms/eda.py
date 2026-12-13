@@ -1,179 +1,90 @@
+"""Continuous Boltzmann univariate marginal distribution algorithm (BUMDA)."""
+
+from __future__ import annotations
+
+import math
+
 import numpy as np
-import pandas as pd
+
+from ..core.base import BaseOptimizer
+from ..core.objective import Objective
+from ..core.rng import SeedType
+from ..core.tracking import BestTracker
+from ..core.validation import check_float
 
 
-class alg_eda():
-    def __init__(self, datos, population, num_variables, num_ciclos,
-                 i_min, i_max, possibility_selection, metric, model):
-        self.x = datos[:,0]
-        self.y = datos[:,1]
-        self.datos = datos
-        self.population = population
-        self.num_variables = num_variables
-        self.num_ciclos = num_ciclos
-        self.i_min = i_min
-        self.i_max = i_max
-        self.possibility_selection = possibility_selection
-        self.metric = metric
-        self.model = model
-        
+class EDA(BaseOptimizer):
+    """Estimation of distribution algorithm (continuous BUMDA).
 
-    def optimize(self):
-        population_EDA = self.create_individual(self.population, self.num_variables, self.i_min, self.i_max)
-        best_solution = None
-        best_fitness = float('inf')
+    Each generation fits an independent normal distribution per variable to the best
+    individuals, weighted by fitness, and samples a new population from it. The best
+    solution found so far is always kept.
 
-        #  Identify the model to be used
-        if self.model == "polynomial":
-            self.model = self.polynomial_model
-        elif self.model == "exponential":
-            self.model = self.exponential_model
-        elif self.model == "sine":
-            self.model = self.sine_model
-        else:
-            raise ValueError("Modelo no soportado")
+    Parameters
+    ----------
+    population_size : int, default 100
+        Number of individuals (>= 4).
+    generations : int, default 100
+        Number of generations (>= 1).
+    selection_ratio : float, default 0.5
+        Fraction of the population used to fit the model, in ``(0, 1]``.
+    min_sigma : float, default 1e-6
+        Lower bound of the standard deviation as a fraction of each bound's width, in ``(0, 0.5]``.
+    seed : int, numpy.random.Generator or None, default None
+        Random seed.
+    verbose : bool or int, default False
+        Log progress every 10 (``True``) or ``N`` generations.
 
-        for k in range(self.num_ciclos):
-            fitness = self.fitness_eda(population_EDA, self.x, self.y, self.model, self.metric)
-            num_elite = max(2, int(self.population * self.possibility_selection))
-            index_elite = np.argsort(fitness)[:num_elite]
-            population_elite = population_EDA[index_elite, :]
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from relaxgen import EDA
+    >>> eda = EDA(population_size=50, generations=100, seed=0)
+    >>> res = eda.minimize(lambda x: np.sum(x**2), bounds=[(-5.12, 5.12)] * 3)
+    >>> bool(res.fun < 1e-4)
+    True
+    """
 
-            mu, sigma = self.BUMDA_media_std(population_elite, 
-                                             fitness[index_elite], 
-                                             self.i_min, self.i_max)
-            
-            population_EDA = self.create_new_individual(self.population, mu, sigma)
+    _min_population_size = 4
 
-            idx_best = np.argmin(fitness)
-            if fitness[idx_best] < best_fitness:
-                best_fitness = fitness[idx_best]
-                best_solution = population_EDA[idx_best].copy()
+    def __init__(self, *, population_size: int = 100, generations: int = 100,
+                 selection_ratio: float = 0.5, min_sigma: float = 1e-6,
+                 seed: SeedType = None, verbose: bool | int = False) -> None:
+        super().__init__(population_size=population_size, generations=generations,
+                         seed=seed, verbose=verbose)
+        self.selection_ratio = check_float("selection_ratio", selection_ratio, low=0.0, high=1.0,
+                                           low_inclusive=False)
+        self.min_sigma = check_float("min_sigma", min_sigma, low=0.0, high=0.5,
+                                     low_inclusive=False)
 
-        return best_solution, best_fitness
-            
+    def _optimize(self, objective: Objective, bounds: np.ndarray,
+                  rng: np.random.Generator, tracker: BestTracker) -> None:
+        N, d = self.population_size, bounds.shape[0]
+        low, high = bounds[:, 0], bounds[:, 1]
+        width = high - low
+        n_sel = min(N, max(2, math.ceil(self.selection_ratio * N)))
 
+        X = rng.uniform(low, high, size=(N, d))
+        F = objective(X)
+        tracker.update(X, F)
+        tracker.record(0)
 
-
-
-
-    def create_individual(self, population, num_variables, i_min, i_max):
-        poblacion = np.zeros((population, num_variables))
-        for i in range(population):
-            for j in range(num_variables):
-                poblacion[i][j] = np.random.uniform(i_min, i_max)
-        return poblacion
-
-    def fitness_eda(self, population, x, y, model, metric):
-        r = population.shape[0]
-        fitness = np.zeros(r)
-
-        for i in range(r):
-            y_pred = model(x, population[i])
-
-            if metric == "mse":
-                fitness[i] = np.mean((y - y_pred) ** 2)
-
-            elif metric == "rmse":
-                fitness[i] = np.sqrt(np.mean((y - y_pred) ** 2))
-
-            elif metric == "mae":
-                fitness[i] = np.mean(np.abs(y - y_pred))
-
-            elif metric == "norm":
-                fitness[i] = np.linalg.norm(y - y_pred)
-
+        for k in range(1, self.generations + 1):
+            order = np.argsort(F, kind="stable")
+            elite = order[np.isfinite(F[order])][:n_sel]
+            if elite.size < 2:
+                X_new = rng.uniform(low, high, size=(N - 1, d))
             else:
-                raise ValueError("Métrica no soportada")
+                F_elite, X_elite = F[elite], X[elite]
+                w = (F_elite.max() - F_elite) + 1.0
+                w_sum = w.sum()
+                mu = w @ X_elite / w_sum
+                var = w @ (X_elite - mu) ** 2 / w_sum
+                sigma = np.clip(np.sqrt(var), self.min_sigma * width, width / 2)
+                X_new = np.clip(rng.normal(mu, sigma, size=(N - 1, d)), low, high)
 
-        return fitness
-
-    def selection_eda(self, population, fitness, possibility_selection):
-        [r,c] = population.shape
-        ordered_indexes = np.argsort(fitness)
-        size_elite = int(r * possibility_selection)
-        population_elite = np.zeros((size_elite, c))
-        for i in range(size_elite):
-            population_elite[i,:] = population[ordered_indexes[i],:]
-        return population_elite
-
-    def distribution_estimation(self, population_elite):
-        '''
-        In this function, we estimate the distribution of 
-        the elite population and return the mean and 
-        standard deviations of each variable.
-        Inputs:
-        population_elite: numpy array of shape (num_elite, num_variables)
-            The elite population selected based on fitness.
-        '''
-        dim = population_elite.shape[1] # We get the number of variables for each individual
-        media = np.zeros(dim)
-        stds = np.zeros(dim)
-
-        for i in range(dim):
-            media[i] = np.mean(population_elite[:,i])
-            stds[i] = np.std(population_elite[:,i])
-
-        return media, stds # of the variables
-
-    def create_new_individual(self, population, mean, std):
-        '''
-        This function creates a new population based on the
-        estimated distribution (mean and std) of the elite population.
-        '''
-        dim = len(mean)
-        new_population = np.zeros((population, dim))
-        for i in range(population):
-            for j in range(dim):
-                new_population[i][j] = np.random.normal(mean[j], std[j])
-        
-        return new_population
-    
-    def BUMDA_media_std(self, population_elite, g, i_min, i_max, beta=1.0, eps=1e-6):
-        m, d = population_elite.shape
-
-        # tranform the fitness en Boltzmann probabilities
-        w = np.exp(-beta * np.array(g, dtype=np.float64))
-        w_sum = np.sum(w)
-        if w_sum == 0:
-            w = np.ones_like(w) / len(w)
-        else:
-            w = w / w_sum
-        
-        mu = np.zeros(d)
-        sigma = np.zeros(d)
-
-        for j in range(d):
-            xj = population_elite[:, j]
-            mu_j = np.sum(w * xj)              # meand ponderada
-            var_j = np.sum(w * (xj - mu_j) ** 2)  # weighted variance
-            sigma_j = np.sqrt(max(var_j, eps))  # avoid sigma 0
-
-            # if sigma_j is too large, limit (i_min, i_max)
-            max_sigma = (i_max - i_min) / 2.0
-            sigma_j = min(sigma_j, max_sigma)
-
-            mu[j] = mu_j
-            sigma[j] = sigma_j
-
-
-        return mu, sigma
-    
-
-    def polynomial_model(self, x, params):
-        y = np.zeros_like(x, dtype=float)
-        for i, a in enumerate(params):
-            y += a * x**i
-        return y
-    
-    def exponential_model(self, x, params):
-        a, b = params
-        return a * np.exp(b * x)
-    
-    def sine_model(self, x, params):
-        a, b, c = params
-        return a * np.sin(b * x + c)
-
-
-
-
+            F_new = objective(X_new)
+            X = np.vstack([tracker.x, X_new])
+            F = np.concatenate([[tracker.f], F_new])
+            tracker.update(X, F)
+            tracker.record(k)
