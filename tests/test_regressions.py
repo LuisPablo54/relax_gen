@@ -68,6 +68,7 @@ EXPECTED_FILES = (
 
 
 def test_build_py_includes_all_subpackages(repo_root, tmp_path):
+    pytest.importorskip("setuptools", minversion="77")
     src, out = tmp_path / "src", tmp_path / "out"
     _copy_project(repo_root, src)
     proc = subprocess.run(
@@ -77,11 +78,13 @@ def test_build_py_includes_all_subpackages(repo_root, tmp_path):
     assert proc.returncode == 0, proc.stderr
     for name in EXPECTED_FILES:
         assert (out / name).is_file(), name
+    assert (out / "relaxgen" / "py.typed").is_file()
     assert not (out / "relax_gen").exists()
 
 
 @pytest.mark.slow
 def test_wheel_contains_all_subpackages(repo_root, tmp_path):
+    pytest.importorskip("setuptools", minversion="77")
     src, out = tmp_path / "src", tmp_path / "dist"
     _copy_project(repo_root, src)
     proc = subprocess.run(
@@ -97,6 +100,7 @@ def test_wheel_contains_all_subpackages(repo_root, tmp_path):
     names = zipfile.ZipFile(wheels[0]).namelist()
     for name in EXPECTED_FILES:
         assert name in names
+    assert "relaxgen/py.typed" in names
     assert not any(n.startswith("relax_gen/") for n in names)
 
 

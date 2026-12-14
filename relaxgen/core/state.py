@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 
-def readonly(array: np.ndarray) -> np.ndarray:
+def readonly(array: ArrayLike) -> np.ndarray:
     """Return a read-only float64 copy of ``array``."""
     out = np.array(array, dtype=np.float64)
     out.flags.writeable = False
@@ -56,7 +57,7 @@ class GenerationState:
 
 @dataclass(frozen=True)
 class RegressionState:
-    """State of a :class:`~relaxgen.SymbolicRegressor` at the end of a generation.
+    """State of a [`SymbolicRegressor`][relaxgen.SymbolicRegressor] at the end of a generation.
 
     Attributes
     ----------

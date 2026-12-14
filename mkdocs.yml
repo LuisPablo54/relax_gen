@@ -1,0 +1,106 @@
+site_name: RelaxGEN
+site_description: Bio-inspired optimization algorithms (GA, quantum GA, DE, EDA, genetic programming) with a simple API
+site_url: https://luispablo54.github.io/relax_gen/
+repo_url: https://github.com/LuisPablo54/relax_gen
+repo_name: LuisPablo54/relax_gen
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; RelaxGEN contributors &middot; MIT License
+
+exclude_docs: |
+  DESIGN.md
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.suggest
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+  - mkdocstrings:
+      default_handler: python
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: numpy
+            docstring_section_style: table
+            show_root_heading: true
+            show_root_full_path: false
+            show_source: false
+            show_signature_annotations: true
+            separate_signature: true
+            merge_init_into_class: true
+            members_order: source
+            filters: ["!^_"]
+            heading_level: 2
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - Quickstart: quickstart.md
+  - User guide:
+      - Choosing an algorithm: guide/choosing-an-algorithm.md
+      - Objective functions and vectorization: guide/objective-functions.md
+      - Bounds: guide/bounds.md
+      - Constraints: guide/constraints.md
+      - Integer variables: guide/integer-variables.md
+      - Early stopping and callbacks: guide/early-stopping.md
+      - Seeds and reproducibility: guide/reproducibility.md
+      - Verbose output and logging: guide/logging.md
+      - Curve fitting: guide/curve-fitting.md
+      - Symbolic regression: guide/symbolic-regression.md
+      - Custom operators and strategies: guide/custom-operators.md
+  - API reference:
+      - Overview: api/index.md
+      - Shortcuts: api/shortcuts.md
+      - Optimizers: api/optimizers.md
+      - Symbolic regression: api/symbolic-regression.md
+      - Results and states: api/results.md
+      - Curve fitting: api/curve-fitting.md
+      - Core utilities: api/core.md
+  - Migrating from 0.4: migration.md
+  - Changelog: changelog.md
+  - Contributing: contributing.md

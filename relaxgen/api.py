@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Sequence
+from collections.abc import Callable, Sequence
+from typing import Any
 
 from numpy.typing import ArrayLike
 
@@ -15,7 +16,7 @@ from .core.result import OptimizeResult
 from .core.rng import SeedType
 from .core.state import GenerationState
 
-Constraints = Callable | Sequence[Callable] | None
+Constraints = Callable[..., Any] | Sequence[Callable[..., Any]] | None
 Callback = Callable[[GenerationState], bool | None] | None
 
 METHODS: dict[str, type[BaseOptimizer]] = {
@@ -37,7 +38,7 @@ def _make_optimizer(method: str, seed: SeedType, verbose: bool | int,
     return METHODS[key](seed=seed, verbose=verbose, **options)
 
 
-def minimize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorized: bool = False,
+def minimize(func: Callable[..., Any], bounds: ArrayLike, method: str = "de", *, vectorized: bool = False,
              seed: SeedType = None, verbose: bool | int = False, constraints: Constraints = None,
              eq_constraints: Constraints = None, eq_tol: float = 1e-4,
              integrality: ArrayLike | None = None, callback: Callback = None,
@@ -64,7 +65,7 @@ def minimize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorize
         Inequality constraints ``g(x) <= 0``; each may return a scalar or a 1-D array
         (an empty array adds no violation).
     eq_constraints, eq_tol, integrality, callback
-        Problem options, see :meth:`relaxgen.BaseOptimizer.minimize`.
+        Problem options, see [`BaseOptimizer.minimize`][relaxgen.BaseOptimizer.minimize].
     **options
         Hyperparameters of the chosen algorithm class (e.g. ``population_size``,
         ``max_nfev``, ``strategy``).
@@ -87,12 +88,12 @@ def minimize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorize
                               integrality=integrality, callback=callback)
 
 
-def maximize(func: Callable, bounds: ArrayLike, method: str = "de", *, vectorized: bool = False,
+def maximize(func: Callable[..., Any], bounds: ArrayLike, method: str = "de", *, vectorized: bool = False,
              seed: SeedType = None, verbose: bool | int = False, constraints: Constraints = None,
              eq_constraints: Constraints = None, eq_tol: float = 1e-4,
              integrality: ArrayLike | None = None, callback: Callback = None,
              **options: Any) -> OptimizeResult:
-    """Maximize ``func`` within ``bounds``. Same parameters as :func:`minimize`.
+    """Maximize ``func`` within ``bounds``. Same parameters as [`minimize`][relaxgen.minimize].
 
     Examples
     --------

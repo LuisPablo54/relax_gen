@@ -36,7 +36,8 @@ def test_single_bit_chromosome(crossover):
 
 
 def test_crossovers_differ():
-    xs = [ga(crossover=c, generations=10).minimize(sphere, BOUNDS).history for c in ("one_point", "two_point", "uniform")]
+    xs = [ga(crossover=c, generations=10).minimize(sphere, BOUNDS).history
+          for c in ("one_point", "two_point", "uniform")]
     assert not np.array_equal(xs[0], xs[1]) or not np.array_equal(xs[0], xs[2])
 
 

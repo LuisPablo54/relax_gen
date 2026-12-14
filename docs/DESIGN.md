@@ -1,4 +1,4 @@
-# RelaxGEN — Especificación de diseño (Fase 1: 1.0.0 · Fase 2: 1.1.0)
+# RelaxGEN — Especificación de diseño (Fase 1: 1.0.0 · Fase 2: 1.1.0 · Fase 3: docs, calidad y publicación)
 
 Contrato único entre QA (`tests/`) e Implementación (`relaxgen/`, `pyproject.toml`, `.gitignore`, README).
 Si algo no está aquí, la Implementación elige y QA **no** lo prueba. Las palabras "DEBE" son normativas.
@@ -415,6 +415,7 @@ def curve_fit_objective(model: str | Callable[[np.ndarray, np.ndarray], np.ndarr
 ## 7. Empaquetado
 
 > (Fase 2) `version = "1.1.0"`; nada más cambia en `pyproject.toml`.
+> (Fase 3) `pyproject.toml` final completo: ver §23 (sustituye a este bloque).
 
 `pyproject.toml` final (secciones relevantes):
 ```toml
@@ -861,6 +862,7 @@ cambios. Orden: validar `method` → construir (valida options) → correr (vali
 - README: sección "What's new in 1.1" con un ejemplo por funcionalidad (callback/early stopping, restricciones,
   enteros, operadores/strategy/boundary, EDA multivariante, GP multivariable con `sin`) y nota de normalización de
   restricciones. Los ejemplos DEBEN ejecutarse tal cual.
+  (Fase 3) README reestructurado y ejemplos movidos a la documentación: ver §26.1.
 
 ## 18. Contrato para QA (Fase 2)
 
@@ -952,3 +954,1126 @@ Tests de 1.0 invalidados (inevitables, se actualizan en este PR; ninguno más):
    población inicial).
 8. **Restricción que devuelve un array vacío** (cerrada): no aporta violación (`V_i` suma vacía = 0), útil con
    listas de restricciones generadas dinámicamente. Documentado en el docstring de `minimize`.
+
+---
+
+# FASE 3 — Documentación, calidad y publicación (1.1.0)
+
+## 20. Principios, alcance y propiedad de archivos
+
+- **Cero cambios de comportamiento.** La versión sigue siendo `1.1.0`. API pública, firmas, mensajes de error y
+  resultados numéricos NO cambian: `tests/test_compat_v1_0.py` y la suite completa DEBEN seguir en verde. Las
+  correcciones de ruff/mypy son refactors sin efecto observable (mismo orden y número de consumos del `rng`, mismas
+  operaciones de punto flotante en el mismo orden).
+- Convenciones de §1 vigentes: inglés en código, docs, notebook y README; docstrings numpy concisos; pocos comentarios;
+  sin `print` en `relaxgen/`.
+- Todo lo de esta fase se verifica con comandos locales reproducibles (§31) y en CI (§27). No se publica nada ni se
+  activa ningún servicio: los pasos manuales están en §30.
+- Prototipos de este contrato: `scratchpad/arch3/` (copia del repo con la config propuesta, mkdocs, notebook y
+  workflows; validados con las herramientas del brief).
+
+Propiedad de archivos (nadie edita archivos de otro; nadie salvo el orquestador hace commit/push):
+
+| Agente | Archivos (crear/modificar) |
+|---|---|
+| Implementación A | `relaxgen/**` (fixes de ruff/mypy, docstrings §24.6, `relaxgen/py.typed`), `pyproject.toml`, `.github/workflows/ci.yml`, `.github/workflows/docs.yml`, `.github/workflows/release.yml`, `.github/dependabot.yml`, `CHANGELOG.md`, `CONTRIBUTING.md` |
+| Implementación B | `mkdocs.yml`, `docs/**` **excepto** `docs/DESIGN.md`, `quickstart.ipynb`, `scripts/execute_notebook.py`, `README.md` |
+| QA | `tests/**` |
+| Arquitecto | `docs/DESIGN.md` |
+
+`.gitignore` no cambia (ya ignora `/site`, `.ipynb_checkpoints`, `.mypy_cache/`, `.ruff_cache/`, `build/`, `dist/`,
+`*.egg-info/`).
+
+## 21. Lint: ruff (Implementación A; QA para `tests/`)
+
+### 21.1 Configuración exacta (`pyproject.toml`)
+
+```toml
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "NPY", "PIE", "RUF", "PERF"]
+ignore = ["SIM300", "RUF022", "C408"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["NPY002", "PERF401"]
+"*.ipynb" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["relaxgen", "benchmarks"]
+```
+
+Justificación:
+- `line-length = 120`: máximo real medido = 111 en `relaxgen/` (1 línea > 110) y 123 en `tests/` (2 líneas > 120).
+  120 no obliga a reflujar código y deja solo 2 correcciones en tests.
+- `select`: pycodestyle (`E`, `W`), pyflakes (`F`, detecta el `bits` sin asignar de `quantum.py`), isort (`I`),
+  bugbear (`B`), pyupgrade a 3.11 (`UP`), simplify (`SIM`), comprehensions (`C4`), reglas numpy (`NPY`: prohíbe el
+  `np.random` global, coherente con §1), `PIE`, `RUF`, `PERF`. Se descartan `PT` (53 avisos de estilo de aserción en
+  tests sin valor), `N` (los nombres matemáticos `X`, `F`, `V`, `N`, `L` son deliberados), `D` (docstrings ya
+  revisados por mkdocs `--strict`), `S`, `PL` y `ANN` (mypy cubre tipos).
+- `ignore`: `SIM300` (falso positivo: trata `X < low` como "yoda" porque `X` está en mayúsculas); `RUF022` (el orden
+  de `__all__` es intencional y está fijado en §1/§17.2); `C408` (`dict(a=1)` es legible para kwargs de tests).
+- Tests: `NPY002` (los tests de semilla tocan `np.random.seed`/`get_state` a propósito para comprobar que la librería
+  no usa el estado global), `PERF401` (script de golden). `exec` no necesita excepción (`S` no está seleccionado).
+- Notebook: `ruff check .` incluye `quickstart.ipynb`; `E402` se ignora porque la celda de instalación importa tras el
+  `pip install`. Ruff exime la última expresión de cada celda de `B018`.
+- `known-first-party` incluye `benchmarks` (módulo de `tests/` importado como `from benchmarks import ...`): con esto el
+  orden de imports actual de los tests ya es válido (0 avisos `I001`).
+
+### 21.2 Comando y resultado esperado
+
+`ruff check .` desde la raíz (respeta `.gitignore`) → **0 avisos**. Línea base con esta config (prototipo):
+12 avisos, todos triviales:
+
+| Archivo | Regla | Corrección | Dueño |
+|---|---|---|---|
+| `relaxgen/{api,core/base,core/objective,core/tracking,core/validation,utils/curve_fitting,algorithms/genetic,algorithms/symbolic_regression}.py` | `UP035` ×8 | `Callable`, `Sequence` desde `collections.abc` (`ruff check --fix`) | A |
+| `relaxgen/algorithms/quantum.py:97` | `F821` | ver §22.3 | A |
+| `tests/algorithms/test_ga_operators.py:39`, `tests/core/test_seed.py:71` | `E501` | partir la línea | QA |
+| `tests/test_api_phase2.py:2` | `F401` | quitar `Path` (o desaparece al reescribir el test, §28.5) | QA |
+
+Los archivos nuevos (`scripts/execute_notebook.py`, `quickstart.ipynb`, tests nuevos) DEBEN pasar ruff (celdas del
+notebook ≤ 120 columnas, sin `;`).
+
+### 21.3 `ruff format`: NO se aplica
+
+Medido con ruff 0.17.7 y `line-length = 120`: reformatearía **34 de 52 archivos** (~700 líneas cambiadas en
+`relaxgen/` y ~490 en `tests/`), sobre todo convirtiendo las firmas con sangría colgante en una línea por parámetro y
+expandiendo `__all__`. Es ruido en `git blame`, no corrige nada y choca con la consigna de no reformatear todo. Por
+tanto: sin `[tool.ruff.format]`, sin `ruff format --check` en CI. El estilo existente (sangría colgante alineada,
+≤ 120 columnas) es la convención documentada en `CONTRIBUTING.md`.
+
+## 22. Tipos: mypy y `py.typed` (Implementación A)
+
+### 22.1 Configuración exacta
+
+```toml
+[tool.mypy]
+python_version = "3.11"
+files = ["relaxgen"]
+strict = true
+warn_return_any = false
+warn_unreachable = true
+```
+
+Comando: `mypy` (sin argumentos, desde la raíz) → **0 errores** ("Success: no issues found in 22 source files").
+Alcance: solo `relaxgen/` (no `tests/`, ni `scripts/`, ni el notebook).
+
+Justificación de `strict` menos `warn_return_any`: todas las funciones ya están anotadas (strict no reporta ningún
+`no-untyped-def`); `strict` añade 15 `type-arg` (`Callable` sin parámetros) baratos de corregir y útiles para los
+usuarios del `py.typed`. `warn_return_any` reportaría 15 `no-any-return` causados por los stubs de numpy (`np.where`,
+`np.clip`, operaciones de arrays devuelven `Any`); corregirlos exigiría `cast`/`float(...)` sin valor y con riesgo de
+cambiar tipos devueltos (p.ej. `np.float64` → `float`), así que se desactiva.
+
+numpy: se usan los stubs que trae numpy (sin plugin; `numpy.typing.mypy_plugin` está deprecado). Anotaciones con
+`np.ndarray` (o `numpy.typing.NDArray[np.float64]` si A lo prefiere); `ArrayLike` de `numpy.typing` para entradas.
+Nota: el resultado de mypy depende de la versión de numpy instalada; CI usa la última para Python 3.13.
+
+### 22.2 Línea base (prototipo, mypy 2.4.1 + numpy 2.5)
+
+38 errores en 7 archivos: 15 `type-arg` (`Callable` → `Callable[..., Any]` o una firma precisa; se recomienda
+definir alias en el módulo que ya los tiene, p.ej. `Constraints`, `Callback`), y 23 de inferencia:
+`core/objective.py:74-75` y `core/base.py:164` y `core/tracking.py:137-148` (`Optional` sin estrechar),
+`algorithms/eda.py:129`, `algorithms/differential_evolution.py:106`, `algorithms/symbolic_regression.py:126,188,206,
+309,312,372`, `algorithms/genetic.py:169-171,200-204` (variables reutilizadas con otro tipo: `p` entero del bucle y
+luego array de probabilidades; `cuts` 1-D y luego 2-D) y `algorithms/quantum.py:97`.
+
+### 22.3 Reglas para las correcciones
+
+- Permitido: anotar variables, renombrar variables reutilizadas (`p` → `probs`, `cuts` → `cut`/`cuts2`), estrechar
+  `Optional` con `assert x is not None` (invariantes internas ya garantizadas) o `typing.cast`, separar ramas
+  escalar/array, convertir `list` a `np.ndarray` donde ya se convertía después.
+- Prohibido: cambiar firmas públicas o su semántica, cambiar valores por defecto, alterar el orden de operaciones
+  numéricas o de consumos del `rng`, añadir `# type: ignore` nuevos salvo que no haya alternativa (y siempre con
+  código, p.ej. `# type: ignore[arg-type]`). Los 3 `type: ignore` existentes en `symbolic_regression.py` se
+  sustituyen por anotaciones si es posible (con `strict`, `warn_unused_ignores` está activo).
+- **`quantum.py`**: `bits` se usa en `k > 0` antes de asignarse en el cuerpo del bucle (funciona porque `k = 0` lo
+  asigna). Reestructurar sin cambiar el orden de consumo: observar/decodificar/evaluar/`update`/`record(0)` de la
+  población inicial **antes** del bucle y luego `for k in range(1, generations + 1)` con rotación → mutación →
+  observar → decodificar → evaluar → `update` → `record(k)`. `test_compat_v1_0.py` verifica la equivalencia bit a bit.
+- Docstrings: ver §24.6 (mismo PR, dueño A).
+
+### 22.4 `py.typed`
+
+Archivo vacío `relaxgen/py.typed`, incluido en el wheel y en el sdist mediante
+`[tool.setuptools.package-data] relaxgen = ["py.typed"]` (verificado con `python -m build`: aparece en ambos). Se
+añade el classifier `Typing :: Typed`.
+
+## 23. `pyproject.toml` final (Implementación A)
+
+Contenido completo y exacto (orden de tablas incluido):
+
+```toml
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "relax-gen"
+version = "1.1.0"
+description = "Bio-inspired optimization algorithms (GA, quantum GA, DE, EDA, genetic programming) with a simple API"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+  { name = "Luis", email = "luisirach54@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.24"]
+keywords = [
+  "optimization", "evolutionary-algorithms", "genetic-algorithm", "differential-evolution",
+  "estimation-of-distribution", "quantum-inspired", "genetic-programming", "symbolic-regression",
+  "metaheuristics", "curve-fitting",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Education",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering",
+  "Topic :: Scientific/Engineering :: Mathematics",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pyyaml>=6", "setuptools>=77.0"]
+docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.6", "mkdocstrings[python]>=1.0"]
+notebook = ["nbclient>=0.10", "nbformat>=5.10", "ipykernel>=6.29", "matplotlib>=3.8"]
+dev = ["relax-gen[test,docs,notebook]", "ruff>=0.17,<0.18", "mypy>=2.4,<3", "build>=1.2", "twine>=6.1"]
+
+[project.urls]
+Homepage = "https://github.com/LuisPablo54/relax_gen"
+Documentation = "https://luispablo54.github.io/relax_gen/"
+Repository = "https://github.com/LuisPablo54/relax_gen"
+Issues = "https://github.com/LuisPablo54/relax_gen/issues"
+Changelog = "https://github.com/LuisPablo54/relax_gen/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+include = ["relaxgen*"]
+
+[tool.setuptools.package-data]
+relaxgen = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "slow: slow tests (e.g. building a wheel); deselect with -m 'not slow'",
+  "notebook: executes quickstart.ipynb (needs the 'notebook' extra)",
+]
+
+# + los bloques [tool.ruff], [tool.ruff.lint], [tool.ruff.lint.per-file-ignores], [tool.ruff.lint.isort] de §21.1
+# + el bloque [tool.mypy] de §22.1 (en ese orden, al final del archivo)
+```
+
+Notas:
+- **Licencia SPDX (PEP 639)**: `license = "MIT"` + `project.license-files`, y se elimina
+  `[tool.setuptools] license-files` (setuptools ≥ 77 lo marca deprecado y anuncia que dejará de construir tras
+  2027-02-18). Por eso `requires = ["setuptools>=77.0"]` y **no** hay classifier `License :: ...` (setuptools rechaza
+  ambos a la vez). Verificado: `python -m build` sin avisos, `twine check --strict` PASSED, `METADATA` con
+  `License-Expression: MIT`, los 5 `Project-URL` y `Typing :: Typed`.
+- `test` incluye `pyyaml` (tests de `mkdocs.yml` y workflows, §28) y `setuptools>=77` (tests de empaquetado; desde
+  Python 3.12 los runners no traen setuptools).
+- `docs`: `mkdocs<2` porque MkDocs 2 no es compatible con Material/mkdocstrings. Versiones verificadas: mkdocs 1.6.1,
+  mkdocs-material 9.8.2, mkdocstrings 1.0.8, mkdocstrings-python 2.0.11.
+- `dev` es autorreferente (resuelve con pip; verificado con `pip install --dry-run ".[dev]"`). Cotas superiores en
+  ruff/mypy para que una versión nueva con reglas nuevas no rompa CI sin cambios en el repo.
+- `version` y `dependencies` NO cambian (los tests de §8/§18 lo comprueban).
+
+## 24. Sitio de documentación (Implementación B; docstrings: A)
+
+### 24.1 `mkdocs.yml` exacto
+
+```yaml
+site_name: RelaxGEN
+site_description: Bio-inspired optimization algorithms (GA, quantum GA, DE, EDA, genetic programming) with a simple API
+site_url: https://luispablo54.github.io/relax_gen/
+repo_url: https://github.com/LuisPablo54/relax_gen
+repo_name: LuisPablo54/relax_gen
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; RelaxGEN contributors &middot; MIT License
+
+exclude_docs: |
+  DESIGN.md
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.suggest
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+  - mkdocstrings:
+      default_handler: python
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: numpy
+            docstring_section_style: table
+            show_root_heading: true
+            show_root_full_path: false
+            show_source: false
+            show_signature_annotations: true
+            separate_signature: true
+            merge_init_into_class: true
+            members_order: source
+            filters: ["!^_"]
+            heading_level: 2
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - Quickstart: quickstart.md
+  - User guide:
+      - Choosing an algorithm: guide/choosing-an-algorithm.md
+      - Objective functions and vectorization: guide/objective-functions.md
+      - Bounds: guide/bounds.md
+      - Constraints: guide/constraints.md
+      - Integer variables: guide/integer-variables.md
+      - Early stopping and callbacks: guide/early-stopping.md
+      - Seeds and reproducibility: guide/reproducibility.md
+      - Verbose output and logging: guide/logging.md
+      - Curve fitting: guide/curve-fitting.md
+      - Symbolic regression: guide/symbolic-regression.md
+      - Custom operators and strategies: guide/custom-operators.md
+  - API reference:
+      - Overview: api/index.md
+      - Shortcuts: api/shortcuts.md
+      - Optimizers: api/optimizers.md
+      - Symbolic regression: api/symbolic-regression.md
+      - Results and states: api/results.md
+      - Curve fitting: api/curve-fitting.md
+      - Core utilities: api/core.md
+  - Migrating from 0.4: migration.md
+  - Changelog: changelog.md
+  - Contributing: contributing.md
+```
+
+Reglas:
+- El archivo DEBE poder leerse con `yaml.safe_load` (QA lo parsea): prohibidos tags `!!python/...` y `!ENV` (por eso
+  no se usa `pymdownx.emoji`).
+- Sin `inventories` externos (python/numpy): exigirían red en el build y fallan en entornos aislados (verificado).
+- `mkdocs build --strict` (con `NO_MKDOCS_2_WARNING=1` para silenciar el banner informativo de Material) → **0
+  warnings**. Prototipo con todas las clases públicas renderizadas: 0 warnings sin tocar docstrings; las referencias
+  cruzadas inválidas sí producen warning (verificado), por eso §24.6 es obligatorio.
+- Se ejecuta desde la raíz del repo (los `paths: [.]` y `base_path` son relativos a ella). No hace falta instalar el
+  paquete: griffe lo analiza estáticamente.
+
+### 24.2 `docs/DESIGN.md`: excluido del sitio
+
+Se excluye con `exclude_docs` (no se construye ni se enlaza). Motivos: está en español mientras todo el sitio está en
+inglés; es un contrato interno normativo (mensajes exactos, tolerancias de tests, propiedad de archivos entre agentes)
+que confundiría a un usuario; y duplicaría o contradiría la guía de usuario. Se enlaza desde `CONTRIBUTING.md` con URL
+absoluta de GitHub para contribuidores.
+
+### 24.3 Páginas y contenido mínimo
+
+Todas en inglés. Cada página de `guide/` y `quickstart.md` DEBE contener al menos un bloque ejecutable (§24.5) y
+enlazar a su página de API relevante (enlaces relativos `.md` entre páginas, que mkdocs valida).
+
+| Página | Contenido mínimo |
+|---|---|
+| `index.md` | Qué es RelaxGEN (5 algoritmos, API estilo scipy, solo numpy), badge "Open in Colab" (URL de §25.1), instalación en una línea, ejemplo de 3-5 líneas, tabla de algoritmos (la del README), enlaces a Quickstart, User guide, API reference y al notebook en GitHub. |
+| `installation.md` | `pip install relax-gen`; Python 3.11+; mientras 1.1 no esté en PyPI: `pip install "git+https://github.com/LuisPablo54/relax_gen"`; extras `test`, `docs`, `notebook`, `dev` (para qué sirve cada uno); instalación de desarrollo (`pip install -e ".[dev]"`); comprobar con `import relaxgen; relaxgen.__version__`. |
+| `quickstart.md` | Versión en prosa del notebook (sin matplotlib): minimizar, maximizar, `OptimizeResult` (campos), usar una clase, comparar métodos, `res.history`; enlace al notebook (GitHub) y badge Colab. |
+| `guide/choosing-an-algorithm.md` | Tabla por algoritmo (cuándo usarlo, hiperparámetros clave con defaults de §3/§14/§15, `nfev` por generación); recomendación DE por defecto y para ajuste de curvas; EDA multivariante para variables correlacionadas; GA/QGA para estructura desconocida; `SymbolicRegressor` para descubrir expresiones; ejemplo que compara los 4 `method`. |
+| `guide/objective-functions.md` | Contrato de §2.3: `x` 1-D `(d,)`, retorno escalar real, NaN/inf = peor, excepciones se propagan; `vectorized=True` con `X (n, d)` → `(n,)`; `nfev` cuenta individuos; maximizar; funciones con datos extra (closures/`functools.partial`). |
+| `guide/bounds.md` | Formato `[(low, high), ...]`, `[(lo, hi)] * d`, bounds por variable, errores de §2.2; manejo de fronteras `boundary="clip"\|"reflect"\|"random"` (DE/EDA) y GA/QGA (codificación binaria siempre dentro). |
+| `guide/constraints.md` | `g(x) <= 0`, `h(x) == 0` con `eq_tol`, reglas de Deb, varias restricciones (lista o array `(m,)`), vectorizadas, `res.feasible`, `res.constraint_violation`, `violation_history`, aviso de normalización (§12), ejemplo infactible (`success False`). |
+| `guide/integer-variables.md` | `integrality`, redondeo half-to-even dentro de bounds, mixto entero/continuo, con restricciones, errores de §13. |
+| `guide/early-stopping.md` | `max_nfev`, `target`, `patience`, `tol`; `res.status`/`res.message`/`res.nit`; callback con `GenerationState` (campos, solo lectura, devolver `True` o `StopIteration`); callback en `SymbolicRegressor` (`RegressionState`). |
+| `guide/reproducibility.md` | `seed` int/`Generator`/`None` (§2.4); misma semilla ⇒ mismo resultado; un `Generator` avanza entre llamadas; independencia del `random` global; compatibilidad bit a bit 1.0 → 1.1. |
+| `guide/logging.md` | `verbose=True`/`N`, logger `"relaxgen"`, silencio por defecto, `logging.basicConfig(level=logging.INFO)` / handlers propios, qué se registra (§2.6). |
+| `guide/curve-fitting.md` | `curve_fit_objective` con modelos `"polynomial"`, `"exponential"`, `"sine"` y callable, métricas; datos generados en el ejemplo (sin `tests/data.csv`); elección de bounds; DE vs EDA multivariante. |
+| `guide/symbolic-regression.md` | `fit`/`predict`/`expression_`/`history_`; `function_set` y operadores unarios; multivariable con `feature_names`; `parsimony_coefficient`, `max_depth`; parada temprana; acceso a `best_tree_` y `Node`. |
+| `guide/custom-operators.md` | GA: `crossover` (`one_point`, `two_point`, `uniform`), `mutation`, `selection` (incl. callables con sus firmas y validaciones de §14.1); DE: `strategy`; `boundary`; EDA `model="multivariate"`, `covariance_scale`. |
+| `api/index.md` | Tabla de objetos públicos (nombre, qué es, enlace autoref) — sin directivas `:::`. |
+| `api/*.md` restantes | Solo título H1, una frase y las directivas de §24.4. |
+| `migration.md` | Tabla 0.4.x → 1.x (la del README actual / §6), con ejemplos antes/después (bloques 0.4 marcados `<!-- no-run -->`), nota de 1.0 → 1.1 (sin rupturas). |
+| `changelog.md` | Exactamente `--8<-- "CHANGELOG.md"` (incluye el archivo de la raíz). |
+| `contributing.md` | Exactamente `--8<-- "CONTRIBUTING.md"`. |
+
+Enlaces: entre páginas, relativos a `.md`; a archivos del repo fuera de `docs/` (notebook, `DESIGN.md`, LICENSE),
+URL absoluta `https://github.com/LuisPablo54/relax_gen/blob/main/...` (un enlace relativo fuera de `docs_dir`
+produce warning en `--strict`). Por la inclusión con snippets, `CHANGELOG.md` y `CONTRIBUTING.md` DEBEN usar solo
+URLs absolutas.
+
+### 24.4 Referencia de API (directivas exactas, una por línea separadas por línea en blanco)
+
+| Página | Directivas |
+|---|---|
+| `api/shortcuts.md` | `::: relaxgen.minimize`, `::: relaxgen.maximize`, `::: relaxgen.api.METHODS` |
+| `api/optimizers.md` | `::: relaxgen.BaseOptimizer`, `::: relaxgen.DifferentialEvolution`, `::: relaxgen.EDA`, `::: relaxgen.GeneticAlgorithm`, `::: relaxgen.QuantumGeneticAlgorithm` |
+| `api/symbolic-regression.md` | `::: relaxgen.SymbolicRegressor`, `::: relaxgen.algorithms.Node`, `::: relaxgen.algorithms.OPERATORS`, `::: relaxgen.algorithms.UNARY_OPERATORS`, `::: relaxgen.algorithms.protected_div`, `::: relaxgen.algorithms.protected_exp`, `::: relaxgen.algorithms.protected_log`, `::: relaxgen.algorithms.protected_sqrt` |
+| `api/results.md` | `::: relaxgen.OptimizeResult`, `::: relaxgen.core.GenerationState`, `::: relaxgen.core.RegressionState` |
+| `api/curve-fitting.md` | `::: relaxgen.curve_fit_objective`, `::: relaxgen.utils.polynomial`, `::: relaxgen.utils.exponential`, `::: relaxgen.utils.sine` |
+| `api/core.md` | `::: relaxgen.core.normalize_bounds`, `::: relaxgen.core.normalize_integrality`, `::: relaxgen.core.normalize_constraints`, `::: relaxgen.core.apply_boundary`, `::: relaxgen.core.deb_fitness`, `::: relaxgen.core.best_index`, `::: relaxgen.core.better_or_equal`, `::: relaxgen.algorithms.decode_binary`, `::: relaxgen.algorithms.observe` |
+
+(Verificado: los atributos de módulo `METHODS`/`OPERATORS` se renderizan con su valor; las rutas canónicas, p.ej.
+`relaxgen.api.minimize`, también resuelven como autorefs.)
+
+### 24.5 Bloques de código ejecutables (B escribe; QA verifica)
+
+- Se ejecuta todo bloque cuya línea de apertura sea exactamente `` ```python `` (columna 0, tres backticks, opcionalmente
+  seguido de un espacio y atributos de superfences, p.ej. `` ```python title="x.py" ``) en `docs/**/*.md` (salvo
+  `DESIGN.md`) y en `README.md`. Cierre: línea `` ``` `` en columna 0.
+- **No se ejecuta** un bloque `python` si la línea inmediatamente anterior a la apertura es exactamente
+  `<!-- no-run -->` (comentario HTML invisible en el sitio y en GitHub). Uso: código 0.4.x, pseudo-código, ejemplos
+  que fallan a propósito. Otros lenguajes (`bash`, `text`, `toml`, `console`) nunca se ejecutan.
+- Prohibido un bloque `python` indentado (p.ej. dentro de una admonición): QA falla si encuentra una apertura
+  `` ```python `` con sangría. Los ejemplos van a nivel superior.
+- **Namespace compartido por página**: los bloques de un archivo se ejecutan en orden en un único `dict` nuevo por
+  archivo (`{"__name__": "__docs__"}`); un bloque puede usar lo definido en los anteriores de la misma página, nunca
+  de otra página.
+- Requisitos de contenido: solo `numpy` y `relaxgen` (sin matplotlib, sin red, sin leer `tests/`), semillas fijas en
+  toda llamada estocástica, tamaños pequeños (cada bloque < 2 s, cada página < 5 s en el entorno de referencia), sin
+  escribir archivos. Las salidas esperadas se muestran como comentarios (`# ~[0, 0]`), no como bloques de salida.
+
+### 24.6 Docstrings (Implementación A)
+
+mkdocstrings no interpreta roles de Sphinx (se ven literalmente, p.ej. "Subclasses implement :meth: _optimize").
+Sustituir los 11 existentes por autorefs de mkdocstrings (validadas por `--strict`) o por código literal:
+
+| Ubicación | Nuevo texto |
+|---|---|
+| `api.py:67` `` :meth:`relaxgen.BaseOptimizer.minimize` `` | ``[`BaseOptimizer.minimize`][relaxgen.BaseOptimizer.minimize]`` |
+| `api.py:95` `` :func:`minimize` `` | ``[`minimize`][relaxgen.minimize]`` |
+| `core/base.py:28` `` :meth:`_optimize` `` | ``` ``_optimize`` ``` (privado, no renderizado) |
+| `core/base.py:94`, `core/tracking.py:58` `` :class:`~relaxgen.core.GenerationState` `` / `` :class:`GenerationState` `` | ``[`GenerationState`][relaxgen.core.GenerationState]`` |
+| `core/base.py:114` `` :meth:`minimize` `` | ``[`minimize`][relaxgen.BaseOptimizer.minimize]`` |
+| `core/state.py:59` `` :class:`~relaxgen.SymbolicRegressor` `` | ``[`SymbolicRegressor`][relaxgen.SymbolicRegressor]`` |
+| `differential_evolution.py:40`, `eda.py:49`, `genetic.py:109` `` :class:`~relaxgen.BaseOptimizer` `` | ``[`BaseOptimizer`][relaxgen.BaseOptimizer]`` |
+
+Regla general: ningún `:meth:`, `:func:`, `:class:`, `:attr:`, `:mod:` en `relaxgen/` (QA lo comprueba); las autorefs
+apuntan a objetos renderizados en §24.4. Los ejemplos `>>>` existentes (9 doctests, pasan hoy) se mantienen y QA los
+ejecuta (§28.3). El `objective` anidado de `curve_fitting.py` (sin docstring) no se renderiza y no requiere cambios.
+
+## 25. Notebook `quickstart.ipynb` (Implementación B)
+
+### 25.1 Requisitos
+
+- Ruta: raíz del repo. **Idioma: inglés** (coherente con README, docs y código). Kernel `python3`
+  (`metadata.kernelspec = {"name": "python3", "display_name": "Python 3", "language": "python"}`), nbformat 4,
+  `nbformat_minor` ≥ 5 (ids de celda obligatorios).
+- `metadata.language_info` = exactamente `{"name": "python", "pygments_lexer": "ipython3"}` (sin `version`).
+  Sin metadatos volátiles: ninguna celda con `metadata.execution` (timestamps), sin `widgets`, sin rutas locales
+  (`/home/`, `/tmp/`, `/Users/`, `C:\\`) en todo el JSON. Ids de celda en kebab-case, únicos y estables (los de código,
+  fijos en §25.2).
+- Guardado **con salidas**: cada celda de código con `execution_count` = 1, 2, … consecutivos y al menos una salida;
+  ninguna salida `error` ni stream `stderr`; al menos una salida `image/png` (gráfica de convergencia). Tamaño del
+  archivo < 300 KB.
+- Semillas fijas en todo lo estocástico (incluidos los datos generados con `np.random.default_rng(0)`). Ejecución
+  completa < 60 s (prototipo: ~3 s). No depende de `tests/` ni de archivos de datos.
+- Primera celda (markdown) con el badge exacto:
+  `[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/LuisPablo54/relax_gen/blob/main/quickstart.ipynb)`
+  y enlace a la documentación `https://luispablo54.github.io/relax_gen/`.
+- Funciona (a) clonado el repo, ejecutándolo desde la raíz sin instalar nada (el kernel arranca con cwd = raíz y
+  `relaxgen/` es importable), y (b) en Colab, donde la celda `setup` instala el paquete.
+
+### 25.2 Esquema celda a celda
+
+Celdas de código con id fijo, en este orden (QA comprueba la secuencia exacta de ids de código); entre ellas, celdas
+markdown breves (1-4 frases, id libre en kebab-case) que explican cada paso para un primerizo:
+
+| # | id (código) | Contenido | Salida esperada |
+|---|---|---|---|
+| 0 | — (markdown `intro`) | Título "RelaxGEN quickstart", badge Colab, qué es, lista de lo que se verá, enlace a docs | — |
+| 1 | `setup` | Código exacto de §25.3 | `RelaxGEN 1.1.0` |
+| 2 | `minimize` | `from relaxgen import minimize`; esfera 3D en `[(-5, 5)] * 3`, `seed=0`; `print(res.x, res.fun)` (3 líneas efectivas) | vector ~0 y valor ~0 |
+| 3 | `result` | `res` (repr de `OptimizeResult`); la celda markdown previa explica `x`, `fun`, `nfev`, `nit`, `history`, `success` | repr multilínea |
+| 4 | `maximize` | `maximize` de una función con máximo conocido (p.ej. `-(x0-1)^2-(x1+2)^2`) | `x ≈ [1, -2]` |
+| 5 | `compare` | Ackley 2D con los 4 `method` (`"de"`, `"eda"`, `"ga"`, `"qga"`), misma semilla y tamaños; `results = {...}`; imprime tabla `method / fun / nfev` | 4 líneas |
+| 6 | `convergence-plot` | matplotlib: `semilogy` de `res.history` de cada método de `results`, etiquetas y leyenda, `plt.show()` | `image/png` |
+| 7 | `vectorized` | Función vectorizada `X (n, d) -> (n,)` con `vectorized=True`; misma semilla que la versión por individuo y `np.allclose` de ambos `x` | `True` y valores |
+| 8 | `constraints` | `min x0²+x1²` s.a. `x0 + x1 >= 1` (`constraints=lambda x: 1 - x[0] - x[1]`) | `x ≈ [0.5, 0.5]`, `feasible True` |
+| 9 | `integers` | `integrality=[True, True, False]` (ejemplo de §13/README) | `[3., -1., ~0.3]` |
+| 10 | `early-stopping` | `target`/`patience` con `generations` grande; muestra `res.status`, `res.nit`, `res.message`; y un callback que para cuando `state.fun < 1e-3` | estados `"target"`/`"callback"` |
+| 11 | `curve-fitting` | Datos generados en el notebook (`rng = np.random.default_rng(0)`, p.ej. `y = 2.5·exp(-0.8x) + ruido`); `curve_fit_objective("exponential", x, y)`; `minimize`; imprime parámetros; gráfica datos + ajuste | parámetros ≈ `[2.5, -0.8]` (+ `image/png`) |
+| 12 | `symbolic-regression` | `SymbolicRegressor(population_size=200, generations=30, max_depth=4, seed=0)` sobre `x² + 2x + 1`; `expression_` y MSE | expresión |
+| 13 | — (markdown `next-steps`) | Enlaces: guía de usuario, API, guías concretas (restricciones, operadores), changelog, issues | — |
+
+### 25.3 Celda `setup` (código exacto)
+
+```python
+import importlib
+import subprocess
+import sys
+
+
+def relaxgen_available(min_version=(1, 1)):
+    try:
+        import relaxgen
+    except ImportError:
+        return False
+    return tuple(int(part) for part in relaxgen.__version__.split(".")[:2]) >= min_version
+
+
+if not relaxgen_available():
+    # Colab or a fresh environment: install RelaxGEN 1.1+ from PyPI, or from GitHub as a fallback.
+    for spec in ("relax-gen>=1.1", "git+https://github.com/LuisPablo54/relax_gen"):
+        if subprocess.run([sys.executable, "-m", "pip", "install", "-q", spec], check=False).returncode == 0:
+            break
+    for name in [m for m in sys.modules if m == "relaxgen" or m.startswith("relaxgen.")]:
+        del sys.modules[name]
+    importlib.invalidate_caches()
+
+import numpy as np
+
+import relaxgen
+
+print("RelaxGEN", relaxgen.__version__)
+```
+
+Desde la raíz del clon, `import relaxgen` encuentra el paquete local y no se instala nada (QA lo verifica con la salida
+`RelaxGEN 1.1.0`). En Colab, mientras 1.1 no esté en PyPI, el primer `pip install` falla y se instala desde GitHub
+(`main`); tras la publicación (§30) se instala desde PyPI sin cambiar el notebook.
+
+### 25.4 Regeneración de salidas
+
+Comando exacto (desde la raíz, con el extra `notebook` instalado): `python scripts/execute_notebook.py`.
+`scripts/execute_notebook.py` (B, debe pasar ruff) hace exactamente esto:
+
+```python
+"""Execute quickstart.ipynb in place with clean, reproducible metadata."""
+
+import sys
+from pathlib import Path
+
+import nbformat
+from nbclient import NotebookClient
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def main(path: Path = ROOT / "quickstart.ipynb") -> None:
+    nb = nbformat.read(path, as_version=4)
+    NotebookClient(nb, timeout=120, kernel_name="python3", record_timing=False,
+                   resources={"metadata": {"path": str(ROOT)}}).execute()
+    nb.metadata["language_info"] = {"name": "python", "pygments_lexer": "ipython3"}
+    nb.metadata.pop("widgets", None)
+    nbformat.validate(nb)
+    nbformat.write(nb, path)
+
+
+if __name__ == "__main__":
+    main(*(Path(arg) for arg in sys.argv[1:]))
+```
+
+Verificado en el prototipo: dos ejecuciones seguidas producen un archivo **idéntico byte a byte** (PNG incluido) y sin
+metadatos volátiles. `jupyter execute --inplace` NO se usa (añade timestamps por celda y `language_info.version`).
+El notebook se crea/edita con cualquier herramienta, pero el archivo versionado DEBE ser la salida de este script.
+
+## 26. README, CHANGELOG y CONTRIBUTING
+
+### 26.1 `README.md` (Implementación B)
+
+Es también la descripción larga en PyPI: **todos los enlaces a archivos del repo con URL absoluta**
+(`https://github.com/LuisPablo54/relax_gen/blob/main/...`); solo se permiten anclas `#...` como enlaces relativos.
+Estructura final (en este orden):
+
+1. `# 🧬 RelaxGEN: Bio-inspired Optimization Library` (título actual).
+2. Badges, en una línea y con estas URLs exactas:
+   - `[![CI](https://github.com/LuisPablo54/relax_gen/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LuisPablo54/relax_gen/actions/workflows/ci.yml)`
+   - `[![Docs](https://github.com/LuisPablo54/relax_gen/actions/workflows/docs.yml/badge.svg?branch=main)](https://luispablo54.github.io/relax_gen/)`
+   - `[![PyPI Version](https://img.shields.io/pypi/v/relax-gen?color=blue)](https://pypi.org/project/relax-gen/)`
+   - `[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)`
+   - `[![License](https://img.shields.io/github/license/LuisPablo54/relax_gen)](https://github.com/LuisPablo54/relax_gen/blob/main/LICENSE)`
+   - `[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/LuisPablo54/relax_gen/blob/main/quickstart.ipynb)`
+3. `## 💡 What is RelaxGEN?` (párrafo + viñetas actuales).
+4. `## 🚀 Installation`: `pip install relax-gen` (bloque `bash`), "Python 3.11+", y nota: hasta que 1.1.0 esté en
+   PyPI, `pip install "git+https://github.com/LuisPablo54/relax_gen"`.
+5. `## Quick Start`: el ejemplo Ackley con `minimize` y el de `GeneticAlgorithm` actuales (ejecutables, §24.5) + una
+   frase sobre `maximize`/`vectorized` + "Try it in your browser" con enlace al notebook en GitHub y en Colab.
+6. `## Algorithms`: tabla actual.
+7. `## What's new in 1.1`: lista de viñetas SIN código (early stopping/callbacks, restricciones, enteros, operadores
+   GA/estrategias DE/`boundary`, EDA multivariante, GP multivariable y unarios, `py.typed`), cada una enlazando a su
+   guía en el sitio (`https://luispablo54.github.io/relax_gen/guide/<página>/`), y la frase de compatibilidad bit a
+   bit con 1.0.
+8. `## 📚 Documentation`: enlaces al sitio (User guide, API reference, Migrating from 0.4, Changelog).
+9. `## Migrating from 0.4.x`: una frase ("1.0 is a breaking release...") + enlace a la página de migración (la tabla
+   se mueve a `docs/migration.md`).
+10. `## 🤝 Contributing`: 2-3 frases + enlace absoluto a `CONTRIBUTING.md`.
+11. `## 📄 License` (actual).
+
+Se mueven a las docs: "Curve fitting", "Symbolic regression", todos los ejemplos de "What's new in 1.1" (a las guías
+correspondientes) y la tabla de migración. Se elimina el enlace a la Wiki (la documentación es el sitio). El README
+DEBE seguir conteniendo `3.11+` y no contener `alg_stn_bin` (tests de §8).
+
+### 26.2 `CHANGELOG.md` (Implementación A)
+
+Formato Keep a Changelog 1.1.0 + SemVer, en inglés, solo URLs absolutas (se incluye en el sitio). Estructura exacta de
+encabezados:
+
+```markdown
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.1.0] - 2026-12-14
+### Added
+### Changed
+### Fixed
+
+## [1.0.0] - 2026-12-13
+### Added
+### Changed
+### Removed
+### Fixed
+
+## [0.4.1] - 2026-01-25
+### Changed
+### Known issues
+
+[Unreleased]: https://github.com/LuisPablo54/relax_gen/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/LuisPablo54/relax_gen/releases/tag/v1.1.0
+[1.0.0]: https://github.com/LuisPablo54/relax_gen/pull/1
+[0.4.1]: https://pypi.org/project/relax-gen/0.4.1/
+```
+
+Contenido (resumido de README, git log y este documento):
+- **1.1.0** — Added: restricciones de desigualdad/igualdad con reglas de Deb (`constraints`, `eq_constraints`,
+  `eq_tol`); variables enteras (`integrality`); parada temprana (`max_nfev`, `target`, `patience`, `tol`) y callbacks
+  (`GenerationState`, `RegressionState`); campos `status`, `constraint_violation`, `feasible`, `violation_history`
+  en `OptimizeResult`; operadores GA (`crossover` `two_point`/`uniform`, `selection`/`crossover`/`mutation`
+  callables); estrategias DE (`best/1/bin`, `current-to-best/1/bin`, `rand/2/bin`); `boundary`
+  (`clip`/`reflect`/`random`) en DE y EDA; EDA multivariante (`model`, `covariance_scale`); GP multivariable,
+  `function_set`, operadores unarios, `feature_names`, `n_generations_`, `stop_reason_`; marcador `py.typed`;
+  sitio de documentación, notebook `quickstart.ipynb`, CI. Changed: `nit` = generaciones completadas (igual a
+  `generations` salvo parada temprana); metadatos del paquete (licencia SPDX, classifiers, URLs). Fixed: robustez del
+  bucle de QGA (sin cambio de resultados). Nota: con los defaults, resultados idénticos bit a bit a 1.0.
+- **1.0.0** (no publicada en PyPI; se publica directamente 1.1.0) — reescritura incompatible: API unificada
+  (`minimize`/`maximize`, una clase por algoritmo, `OptimizeResult`), semillas reproducibles, silencio por defecto con
+  logger `"relaxgen"`, `vectorized=True`; Removed: `GEN`, `RelaxGEN`, paquete `relax_gen`, `alg_*`; Changed: nombres
+  de parámetros (tabla de §6, enlazar a la página de migración); Fixed: los bugs de §8 (wheel sin subpaquetes, GP que
+  no evolucionaba, `fun` de EDA inconsistente con `x`, QGA que maximizaba al minimizar, ruleta, crossover que cambiaba
+  el tamaño de población, etc.).
+- **0.4.1** — reorganización de paquete e imports (`relaxgen.algorithms...`), DE y GP (0.4.0); Known issues: el wheel
+  publicado no incluye los subpaquetes (`import relaxgen` falla); usar 1.1.0. Versiones anteriores: historial de git.
+
+### 26.3 `CONTRIBUTING.md` (Implementación A)
+
+En inglés, solo URLs absolutas. Secciones y comandos exactos:
+1. **Development setup**: `git clone`, `python -m venv .venv`, activar, `python -m pip install -e ".[dev]"`.
+2. **Running tests**: `pytest`; `pytest -m "not slow"`; `pytest -m notebook` (necesita el extra `notebook`; con
+   `RELAXGEN_REQUIRE_NOTEBOOK=1` falla en vez de saltarse si falta).
+3. **Lint and types**: `ruff check .` (`ruff check --fix .` para autocorregir); `mypy`. Nota: no se usa
+   `ruff format`.
+4. **Documentation**: `mkdocs serve`; `mkdocs build --strict`; reglas de bloques (§24.5 resumidas: se ejecutan los
+   `python`, `<!-- no-run -->` para excluir, namespace por página).
+5. **Quickstart notebook**: editar y regenerar con `python scripts/execute_notebook.py`; debe correr en < 60 s.
+6. **Workflows**: validar con `python -m pip install actionlint-py` y `actionlint`.
+7. **Conventions**: inglés; docstrings numpy; hiperparámetros keyword-only; aleatoriedad solo vía el `Generator`
+   recibido; sin `print` en la librería; pocos comentarios; ≤ 120 columnas; compatibilidad de resultados (los
+   golden de `tests/data/golden_v1_0.json` no se regeneran sin decisión explícita); enlace a `docs/DESIGN.md` (URL
+   absoluta) como especificación interna (en español).
+8. **Pull requests**: fork + rama, commits estilo Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`,
+   `refactor:`, `chore:`), tests/ruff/mypy/docs en verde, entrada en `## [Unreleased]` del CHANGELOG, CI verde.
+9. **Releasing (maintainers)**: pasos de §30 (configuración única + publicación de cada versión: subir `version` en
+   `pyproject.toml` y `relaxgen/__init__.py`, mover `Unreleased` a la versión con fecha, release `vX.Y.Z`).
+
+## 27. CI: GitHub Actions (Implementación A)
+
+Actions fijadas a la major (`@vN`; `pypa/gh-action-pypi-publish@release/v1`, ref recomendada por PyPA). Majors
+elegidas (existentes y sobre Node 20/24): `actions/checkout@v5`, `actions/setup-python@v6`,
+`actions/upload-artifact@v4`, `actions/download-artifact@v4`, `actions/configure-pages@v5`,
+`actions/upload-pages-artifact@v4`, `actions/deploy-pages@v4`. Caché: `setup-python` con `cache: pip` y
+`cache-dependency-path: pyproject.toml`. Los tres archivos siguientes son el contenido exacto (validados con
+actionlint 1.7.12: 0 errores).
+
+### 27.1 `.github/workflows/ci.yml`
+
+```yaml
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  NO_MKDOCS_2_WARNING: "1"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[dev]"
+      - run: ruff check .
+
+  typecheck:
+    name: Type check (mypy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[dev]"
+      - run: mypy
+
+  tests:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: windows-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.13"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[test]"
+      - run: python -m pytest -m "not notebook"
+
+  notebook:
+    name: Quickstart notebook
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[test,notebook]"
+      - run: python -m pytest -m notebook
+        env:
+          RELAXGEN_REQUIRE_NOTEBOOK: "1"
+
+  docs:
+    name: Docs (mkdocs --strict)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[docs]"
+      - run: mkdocs build --strict
+
+  build:
+    name: Build and check distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - name: Install the wheel in a clean venv and run a smoke test
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import importlib.resources
+          import relaxgen
+          from relaxgen import minimize
+
+          assert relaxgen.__version__ == "1.1.0", relaxgen.__version__
+          assert "site-packages" in relaxgen.__file__, relaxgen.__file__
+          assert importlib.resources.files("relaxgen").joinpath("py.typed").is_file()
+          res = minimize(lambda x: float((x**2).sum()), [(-5, 5)] * 2, seed=0, population_size=10, generations=20)
+          assert res.success and res.fun < 1.0, res
+          print("smoke test OK:", relaxgen.__version__, res.fun)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+```
+
+Notas: los tests corren sobre el árbol fuente (`pythonpath = ["."]`); instalar `.[test]` solo aporta dependencias.
+El smoke test corre fuera del repo (`cd "$RUNNER_TEMP"`) para importar el wheel instalado; la versión `"1.1.0"`
+está escrita literalmente y se actualiza en cada release (paso incluido en la sección "Releasing" de
+`CONTRIBUTING.md`, §26.3).
+
+### 27.2 `.github/workflows/docs.yml`
+
+```yaml
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NO_MKDOCS_2_WARNING: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[docs]"
+      - run: mkdocs build --strict
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+### 27.3 `.github/workflows/release.yml` (trusted publishing)
+
+```yaml
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - name: Check that the tag matches the package version
+        shell: bash
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          test "${GITHUB_REF_NAME}" = "v${version}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/relax-gen/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+```
+
+Sin tokens ni `password:` (OIDC). El job `publish` es el único con `id-token: write`.
+
+### 27.4 `.github/dependabot.yml`
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+```
+
+(Solo actions: mantiene las majors al día; no se vigilan dependencias de pip para no generar ruido con las cotas
+inferiores.)
+
+### 27.5 Validación local de workflows
+
+`actionlint` es instalable desde PyPI (`python -m pip install actionlint-py`; descarga el binario 1.7.12). Comando:
+`actionlint` desde la raíz del repo (detecta `.github/workflows/`), o `actionlint .github/workflows/*.yml` fuera de un
+checkout git. Resultado esperado: sin salida, código 0. Hay un binario ya instalado en
+`scratchpad/arch3/al/bin/actionlint`. (shellcheck no está disponible aquí; actionlint omite ese chequeo.)
+
+## 28. Contrato para QA (Fase 3)
+
+Todos los archivos nuevos pasan ruff (§21). Sin `__init__.py` en `tests/`. Nada de red. `encoding="utf-8"` en toda
+lectura de texto (Windows). Las dependencias opcionales se importan con `pytest.importorskip`.
+
+### 28.1 Archivos nuevos
+
+| Archivo | Qué verifica |
+|---|---|
+| `tests/test_notebook.py` | §28.2 |
+| `tests/test_docs_snippets.py` | §24.5 sobre `docs/**/*.md` y `README.md` |
+| `tests/test_docs_site.py` | `mkdocs.yml` y páginas (§24) |
+| `tests/test_doctests.py` | los ejemplos `>>>` de `relaxgen/` |
+| `tests/test_project_files.py` | CHANGELOG, CONTRIBUTING, README, workflows, `py.typed`, docstrings sin roles Sphinx |
+
+### 28.2 Notebook (`tests/test_notebook.py`)
+
+- `test_notebook_is_clean_and_saved_with_outputs` (sin marker; solo `json`): todo lo de §25.1 que es estático
+  (kernelspec, `language_info` exacto, nbformat, ids únicos kebab-case, secuencia exacta de ids de código de §25.2,
+  `execution_count` 1..n, cada celda de código con salidas, sin `error`/`stderr`, ≥ 1 `image/png`, sin
+  `metadata.execution`, sin rutas locales, tamaño < 300 KB, badge y URL de docs en la primera celda, ninguna celda
+  referencia `tests/`, `benchmarks` ni `data.csv`, la salida guardada de `setup` empieza por `RelaxGEN 1.1.0`).
+- `test_notebook_executes` con `@pytest.mark.notebook`: si `os.environ.get("RELAXGEN_REQUIRE_NOTEBOOK") == "1"`, importa
+  `nbclient`, `nbformat`, `ipykernel` y `matplotlib` directamente (fallo si faltan); si no, `pytest.importorskip` de
+  cada uno. Ejecuta una copia en memoria con
+  `NotebookClient(nb, timeout=120, kernel_name="python3", resources={"metadata": {"path": str(repo_root)}}).execute()`
+  (sin escribir el archivo), mide el tiempo total (`< 60 s`), comprueba que no hay salidas `error` y que la salida de
+  `setup` contiene `RelaxGEN 1.1.0` (se usó el paquete local; no hubo instalación). No compara las salidas numéricas
+  con las guardadas (dependen de la versión de numpy/plataforma).
+
+### 28.3 Docs, doctests y sitio
+
+- `test_docs_snippets.py`: parametrizado por archivo (id = ruta relativa), aplica exactamente §24.5. Ejecución con
+  `exec(compile(block, f"{path}:{line}", "exec"), namespace)`, `monkeypatch.chdir(tmp_path)`, salida capturada con
+  `capsys`. Guarda y restaura alrededor de cada archivo: handlers, nivel y `propagate` del logger `"relaxgen"` y
+  handlers y nivel del root logger (las páginas de logging usan `verbose=True`/`basicConfig`). Tests adicionales:
+  ningún `` ```python `` indentado; cada página de `docs/guide/` y `docs/quickstart.md` tiene ≥ 1 bloque ejecutable;
+  `README.md` tiene ≥ 2.
+- `test_doctests.py`: `doctest.testmod(mod, optionflags=doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE)` para cada
+  módulo de `relaxgen` (descubiertos con `pkgutil.walk_packages`); `failed == 0` y ≥ 9 ejemplos en total.
+- `test_docs_site.py` (`pytest.importorskip("yaml")`): `yaml.safe_load(mkdocs.yml)`; el `nav` aplanado coincide
+  exactamente con la lista de §24.1 y cada archivo existe en `docs/`; todo `docs/**/*.md` salvo `DESIGN.md` está en el
+  `nav`; `exclude_docs` contiene `DESIGN.md`; `site_url == "https://luispablo54.github.io/relax_gen/"`; el handler
+  python tiene `docstring_style: numpy`; `changelog.md`/`contributing.md` contienen la directiva `--8<--` del archivo
+  de la raíz; cada directiva `:::` de `docs/api/*.md` es importable (`importlib` + `getattr`) y el conjunto coincide
+  con §24.4. (El build `--strict` lo verifica el job `docs` de CI, no pytest.)
+
+### 28.4 Proyecto, empaquetado y metadatos
+
+- `test_project_files.py`:
+  - `CHANGELOG.md`: encabezados `## [Unreleased]`, `## [1.1.0] - ` + fecha ISO, `## [1.0.0] - 2026-12-13`,
+    `## [0.4.1] - 2026-01-25`, enlace a keepachangelog; sin enlaces markdown relativos.
+  - `CONTRIBUTING.md`: contiene `pip install -e ".[dev]"`, `pytest`, `ruff check .`, `mypy`, `mkdocs build --strict`,
+    `python scripts/execute_notebook.py`, `actionlint`, "trusted publish" (case-insensitive) y "GitHub Pages"; sin
+    enlaces relativos.
+  - `README.md`: las 6 líneas de badge de §26.1 (subcadenas exactas), URL del sitio, `quickstart.ipynb`, `3.11+`;
+    todo enlace markdown es absoluto (`http(s)://`) o ancla `#`.
+  - Workflows (`yaml.safe_load`; ojo: la clave `on` se lee como `True` en YAML 1.1 → usar `wf.get("on", wf.get(True))`):
+    `ci.yml` con jobs exactamente `{lint, typecheck, tests, notebook, docs, build}`, matriz con 3.11–3.14 en
+    `ubuntu-latest` + `windows-latest`/`macos-latest` en 3.13, `RELAXGEN_REQUIRE_NOTEBOOK: "1"` en `notebook`;
+    `docs.yml` en push a `main` con `pages: write` e `id-token: write`; `release.yml` en `release: published`, job
+    `publish` con `environment.name == "pypi"`, `permissions == {"id-token": "write"}`, usa
+    `pypa/gh-action-pypi-publish@release/v1` sin `with.password`; todo `uses:` coincide con `@v\d+$` salvo ese.
+  - `relaxgen/py.typed` existe; ningún archivo de `relaxgen/` contiene `:meth:`, `:func:`, `:class:`, `:attr:`, `:mod:`.
+- `tests/test_packaging.py` (ampliar): `project.urls` con exactamente las claves `Homepage`, `Documentation`,
+  `Repository`, `Issues`, `Changelog` y `Documentation == "https://luispablo54.github.io/relax_gen/"`; `license ==
+  "MIT"`; ningún classifier `License ::`; classifiers incluyen `3.11`…`3.14` y `Typing :: Typed`; `keywords` no vacío;
+  extras `test`, `docs`, `notebook`, `dev` presentes (`pytest` en test, `mkdocstrings` en docs, `nbclient` e `ipykernel`
+  en notebook, `ruff` y `mypy` en dev); `package-data` contiene `py.typed`; `build-system.requires ==
+  ["setuptools>=77.0"]`; markers `slow` y `notebook` registrados; `tool.ruff.line-length == 120`;
+  `tool.mypy.strict is True`.
+- `tests/test_regressions.py`: `test_build_py_includes_all_subpackages` y `test_wheel_contains_all_subpackages` pasan a
+  `pytest.importorskip("setuptools", minversion="77")` (con setuptools < 77, como el 68 del sistema aquí, no se puede
+  leer `license = "MIT"`) y además comprueban `relaxgen/py.typed` en la salida de `build_py` y en el wheel.
+
+### 28.5 Tests existentes que cambian (inevitables; ninguno más)
+
+1. `tests/test_api_phase2.py::test_readme_whats_new_examples_run` y `_readme_new_section_blocks`: se eliminan (la
+   sección ya no tiene código, §26.1); la ejecución del README la cubre `test_docs_snippets.py`. Quitar imports sin uso.
+2. `tests/test_regressions.py`: los dos tests de build (arriba).
+3. `tests/conftest.py`: se elimina `pytest_configure` (el marker `slow` se registra en `pyproject.toml`; con
+   `--strict-markers` cualquier marker nuevo DEBE registrarse allí — solo existen `slow` y `notebook`).
+4. Correcciones de ruff de §21.2 (`E501` ×2, `F401`).
+
+### 28.6 Presupuesto y markers
+
+- `pytest -m "not notebook"` (job `tests`): < 60 s en total; `test_docs_snippets.py` < 20 s; cada test < 5 s.
+- `pytest -m notebook`: < 90 s incluido el arranque del kernel (ejecución del notebook < 60 s).
+- Markers: `slow` (existente) y `notebook`. QA usa exactamente esos nombres; Implementación A los registra.
+
+## 29. Interfaces entre agentes
+
+| Interfaz | Valor exacto | Productor → consumidor |
+|---|---|---|
+| Marker del notebook | `notebook` (registrado en `pyproject.toml`) | A → QA, CI |
+| Variable que hace obligatorio el test del notebook | `RELAXGEN_REQUIRE_NOTEBOOK=1` | A (ci.yml) → QA |
+| Comando CI notebook | `python -m pytest -m notebook` | A ↔ QA |
+| Comando CI tests | `python -m pytest -m "not notebook"` | A ↔ QA |
+| Comando lint / tipos / docs | `ruff check .` · `mypy` · `mkdocs build --strict` | A, B, QA |
+| Ruta del notebook | `quickstart.ipynb` (raíz) | B → QA, README, docs |
+| Ids de celdas de código | `setup, minimize, result, maximize, compare, convergence-plot, vectorized, constraints, integers, early-stopping, curve-fitting, symbolic-regression` | B → QA |
+| Salida de `setup` | línea que empieza por `RelaxGEN 1.1.0` | B → QA |
+| Regeneración del notebook | `python scripts/execute_notebook.py` | B → A (CONTRIBUTING) |
+| Marca de bloque no ejecutable | `<!-- no-run -->` en la línea anterior al `` ```python `` | B → QA |
+| `nav` y directivas `:::` | §24.1 y §24.4 | B → QA |
+| URL de docs | `https://luispablo54.github.io/relax_gen/` | todos |
+| URL Colab | `https://colab.research.google.com/github/LuisPablo54/relax_gen/blob/main/quickstart.ipynb` | B (README, notebook, docs) → QA |
+| Badges README | §26.1 | B → QA |
+| Encabezados CHANGELOG / comandos CONTRIBUTING | §26.2 / §26.3 | A → QA |
+| Workflows | §27 (nombres de archivo y de jobs) | A → QA, README (badges) |
+| `py.typed` | `relaxgen/py.typed` + `package-data` | A → QA, CI smoke |
+| Extras | `test`, `docs`, `notebook`, `dev` (§23) | A → CI, CONTRIBUTING, docs |
+
+Mientras los otros agentes no hayan terminado, cada uno trabaja contra este contrato (p.ej. QA puede escribir
+`test_notebook.py` antes de que exista el notebook; el orquestador integra y ejecuta §31).
+
+## 30. Pasos manuales del usuario (documentar en el PR y en `CONTRIBUTING.md`)
+
+Configuración única:
+1. **PyPI, trusted publisher**: en https://pypi.org/manage/project/relax-gen/settings/publishing/ (el proyecto ya
+   existe por la 0.4.1) → "Add a new publisher" → GitHub: Owner `LuisPablo54`, Repository `relax_gen`, Workflow
+   name `release.yml`, Environment name `pypi`.
+2. **GitHub environment**: Settings → Environments → New environment `pypi` (opcional: required reviewers y
+   restringir a tags `v*`).
+3. **GitHub Pages**: Settings → Pages → Build and deployment → Source: **GitHub Actions**. El siguiente push a `main`
+   (o "Run workflow" de `Docs`) publica `https://luispablo54.github.io/relax_gen/`.
+4. Opcional: Settings → General → "About" → Website = URL de las docs; desactivar la Wiki o enlazarla al sitio.
+
+Publicación de 1.1.0 (tras fusionar el PR con CI en verde):
+5. Releases → "Draft a new release" → tag nuevo `v1.1.0` sobre `main`, título `RelaxGEN 1.1.0`, notas = sección 1.1.0
+   del CHANGELOG → "Publish release". `release.yml` construye, comprueba `tag == v{version}` y publica en PyPI.
+6. Verificar `pip install relax-gen==1.1.0` en un entorno limpio y el notebook en Colab (ahora instala desde PyPI).
+   Si la fecha real difiere de la del CHANGELOG, corregirla en un commit posterior.
+
+## 31. Verificación final (orquestador)
+
+Con `V=/tmp/claude-0/s/429404207461/scratchpad/venv-check/.venv/bin` (añadir antes
+`$V/pip install "pytest>=8" "pyyaml>=6" "setuptools>=77"`; nunca `pip install -e` del repo), desde la raíz:
+
+```bash
+$V/ruff check .                                   # 0 avisos
+$V/mypy                                           # Success: no issues found
+RELAXGEN_REQUIRE_NOTEBOOK=1 PYTHONPATH=. $V/python -m pytest      # todo verde (incluye notebook)
+python3 -m pytest -m "not notebook"               # intérprete del sistema: verde (build tests se saltan con setuptools 68)
+NO_MKDOCS_2_WARNING=1 $V/mkdocs build --strict -d /tmp/claude-0/s/429404207461/scratchpad/site   # 0 warnings
+$V/python -m build --outdir /tmp/claude-0/s/429404207461/scratchpad/dist && $V/twine check --strict /tmp/claude-0/s/429404207461/scratchpad/dist/*
+/tmp/claude-0/s/429404207461/scratchpad/arch3/al/bin/actionlint   # sin salida
+$V/python scripts/execute_notebook.py && git diff --stat quickstart.ipynb   # sin cambios (salvo plataforma)
+```
+
+Además: `git status` no muestra `site/`, `dist/`, `build/` ni `*.egg-info` versionados.
+
+## 32. Decisiones abiertas (Fase 3, con default elegido)
+
+1. **Sin `ruff format`** (diff medido: 34/52 archivos, ~1 190 líneas). Alternativa: aplicarlo en un PR aparte solo
+   de formato y añadir `ruff format --check` a CI.
+2. **mypy `strict` sin `warn_return_any`**. Alternativa: strict completo con `cast` en los 15 retornos de numpy.
+3. **`DESIGN.md` fuera del sitio** (español, interno). Alternativa: sección "Development" con aviso de idioma.
+4. **Notebook en inglés**, como README y docs. Alternativa: versión en español aparte (`quickstart_es.ipynb`).
+5. **Licencia SPDX + setuptools ≥ 77** (evita la deprecación con fecha 2027-02-18). Alternativa: mantener la forma
+   antigua hasta entonces (permitiría `setuptools>=61`).
+6. **Compatibilidad bit a bit en otras plataformas/versiones de numpy** (resuelta tras el primer CI del PR #3):
+   el golden (Linux x86-64 con AVX-512, numpy 2.5) difiere en el último ulp en macOS arm64, Windows y runners x86
+   sin AVX-512 (libm, BLAS y kernels SIMD distintos). Peor diferencia relativa medida en `fun`: 8.9e-14, sin
+   divergencia de trayectoria (mismos `nit`/`nfev`/expresiones GP). Decisión: `test_compat_v1_0.py` compara floats
+   con `rtol=1e-9, atol=1e-12` (exacto de hecho en la plataforma del golden) y enteros/status/expresiones exactos; un
+   test adicional comprueba en cada plataforma que defaults implícitos, explícitos y API de clases son idénticos bit
+   a bit entre sí. Se descarta `skipif` por plataforma (dejaría macOS/Windows sin cobertura) y el fingerprint de
+   `exp/sin/cos/power` (no cubre BLAS). La documentación precisa "bit a bit en la misma plataforma".
+7. **Sin job de dependencias mínimas** (`numpy==1.24` en 3.11). Alternativa: añadirlo cuando haya CI estable.
+8. **Actions fijadas a major tag** (no a SHA) + dependabot mensual. Las majors no se pudieron verificar en línea desde
+   este entorno (sin acceso a la API de GitHub); se eligieron majors existentes y ampliamente usadas.
+9. **Fallback de Colab a `main`** de GitHub (no a un tag). Tras publicar 1.1.0 en PyPI la rama de fallback deja de
+   usarse.
+10. **`Development Status :: 5 - Production/Stable`** (API 1.x estable con SemVer). Alternativa: `4 - Beta`.
+11. **Sin versionado de docs** (mike): un solo sitio que sigue a `main`.
+12. **README con `3.11+` en badge estático** (el de `pypi/pyversions` mostraría la 0.4.1 hasta publicar).

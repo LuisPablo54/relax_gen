@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
+from typing import Any, cast
 
 import numpy as np
 
@@ -51,7 +52,7 @@ def decode_binary(bits: np.ndarray, bounds: np.ndarray, bits_per_variable: int) 
     return np.where(k == k_max, high, x)
 
 
-def _operator(name: str, value: object, choices: tuple[str, ...], hint: str) -> str | Callable:
+def _operator(name: str, value: object, choices: tuple[str, ...], hint: str) -> str | Callable[..., Any]:
     if callable(value):
         return value
     if isinstance(value, str):
@@ -106,7 +107,7 @@ class GeneticAlgorithm(BaseOptimizer):
     verbose : bool or int, default False
         Log progress every 10 (``True``) or ``N`` generations.
     max_nfev, target, patience, tol
-        Early-stopping criteria, see :class:`~relaxgen.BaseOptimizer`.
+        Early-stopping criteria, see [`BaseOptimizer`][relaxgen.BaseOptimizer].
 
     Examples
     --------
@@ -166,9 +167,9 @@ class GeneticAlgorithm(BaseOptimizer):
             return winners
         if self.selection == "ranking":
             order = np.argsort(S, kind="stable")
-            p = np.empty(N)
-            p[order] = N - np.arange(N)
-            return rng.choice(N, m, p=p / p.sum())
+            probs = np.empty(N)
+            probs[order] = N - np.arange(N)
+            return rng.choice(N, m, p=probs / probs.sum())
         finite = np.isfinite(S)
         w = np.zeros(N)
         if finite.any():
@@ -196,7 +197,7 @@ class GeneticAlgorithm(BaseOptimizer):
         elif L == 1:
             swap = np.zeros((n_pairs, L), dtype=bool)
         elif self.crossover == "one_point":
-            cuts = rng.integers(1, L, size=n_pairs)
+            cuts = cast(np.ndarray, rng.integers(1, L, size=n_pairs))
             swap = cross[:, None] & (np.arange(L) >= cuts[:, None])
         else:
             cuts = np.sort(rng.integers(1, L, size=(n_pairs, 2)), axis=1)

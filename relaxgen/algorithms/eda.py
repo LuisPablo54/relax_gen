@@ -46,7 +46,7 @@ class EDA(BaseOptimizer):
     verbose : bool or int, default False
         Log progress every 10 (``True``) or ``N`` generations.
     max_nfev, target, patience, tol
-        Early-stopping criteria, see :class:`~relaxgen.BaseOptimizer`.
+        Early-stopping criteria, see [`BaseOptimizer`][relaxgen.BaseOptimizer].
 
     Examples
     --------

@@ -96,3 +96,53 @@ def test_readme_mentions_python_version(repo_root):
 
 def test_version_attribute():
     assert relaxgen.__version__ == "1.1.0"
+
+
+# ---------------------------------------------------------------- phase 3 metadata (DESIGN §23, §28.4)
+
+
+def test_project_urls(pyproject):
+    urls = pyproject["project"]["urls"]
+    assert set(urls) == {"Homepage", "Documentation", "Repository", "Issues", "Changelog"}
+    assert urls["Documentation"] == "https://luispablo54.github.io/relax_gen/"
+
+
+def test_license_and_classifiers(pyproject):
+    project = pyproject["project"]
+    assert project["license"] == "MIT"
+    classifiers = project["classifiers"]
+    assert not [c for c in classifiers if c.startswith("License ::")]
+    for py in ("3.11", "3.12", "3.13", "3.14"):
+        assert f"Programming Language :: Python :: {py}" in classifiers
+    assert "Typing :: Typed" in classifiers
+    assert project["keywords"]
+
+
+@pytest.mark.parametrize("extra, packages", [
+    ("test", ["pytest"]),
+    ("docs", ["mkdocstrings"]),
+    ("notebook", ["nbclient", "ipykernel"]),
+    ("dev", ["ruff", "mypy"]),
+])
+def test_optional_dependencies(pyproject, extra, packages):
+    deps = pyproject["project"]["optional-dependencies"][extra]
+    for package in packages:
+        assert any(dep.startswith(package) for dep in deps), (extra, package)
+
+
+def test_py_typed_package_data(pyproject):
+    assert "py.typed" in pyproject["tool"]["setuptools"]["package-data"]["relaxgen"]
+
+
+def test_build_system(pyproject):
+    assert pyproject["build-system"]["requires"] == ["setuptools>=77.0"]
+
+
+def test_pytest_markers_registered(pyproject):
+    markers = pyproject["tool"]["pytest"]["ini_options"]["markers"]
+    assert sorted(m.split(":")[0].strip() for m in markers) == ["notebook", "slow"]
+
+
+def test_tool_config(pyproject):
+    assert pyproject["tool"]["ruff"]["line-length"] == 120
+    assert pyproject["tool"]["mypy"]["strict"] is True
