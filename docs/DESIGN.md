@@ -2061,11 +2061,14 @@ Además: `git status` no muestra `site/`, `dist/`, `build/` ni `*.egg-info` vers
 4. **Notebook en inglés**, como README y docs. Alternativa: versión en español aparte (`quickstart_es.ipynb`).
 5. **Licencia SPDX + setuptools ≥ 77** (evita la deprecación con fecha 2027-02-18). Alternativa: mantener la forma
    antigua hasta entonces (permitiría `setuptools>=61`).
-6. **Compatibilidad bit a bit en otras plataformas/versiones de numpy**: `test_compat_v1_0.py` (golden generado en
-   Linux x86-64, numpy 2.5) se mantiene exacto en toda la matriz. Riesgo: diferencias de 1 ulp en `exp`/`cos` (SIMD,
-   libm de Windows/macOS) o en el stream de `Generator` entre versiones de numpy pueden divergir trayectorias. Si CI
-   lo muestra, QA marca esos casos con `skipif` fuera de Linux (con motivo) en lugar de relajar tolerancias; el resto
-   de la suite no depende de valores exactos.
+6. **Compatibilidad bit a bit en otras plataformas/versiones de numpy** (resuelta tras el primer CI del PR #3):
+   el golden (Linux x86-64 con AVX-512, numpy 2.5) difiere en el último ulp en macOS arm64, Windows y runners x86
+   sin AVX-512 (libm, BLAS y kernels SIMD distintos). Peor diferencia relativa medida en `fun`: 8.9e-14, sin
+   divergencia de trayectoria (mismos `nit`/`nfev`/expresiones GP). Decisión: `test_compat_v1_0.py` compara floats
+   con `rtol=1e-9, atol=1e-12` (exacto de hecho en la plataforma del golden) y enteros/status/expresiones exactos; un
+   test adicional comprueba en cada plataforma que defaults implícitos, explícitos y API de clases son idénticos bit
+   a bit entre sí. Se descarta `skipif` por plataforma (dejaría macOS/Windows sin cobertura) y el fingerprint de
+   `exp/sin/cos/power` (no cubre BLAS). La documentación precisa "bit a bit en la misma plataforma".
 7. **Sin job de dependencias mínimas** (`numpy==1.24` en 3.11). Alternativa: añadirlo cuando haya CI estable.
 8. **Actions fijadas a major tag** (no a SHA) + dependabot mensual. Las majors no se pudieron verificar en línea desde
    este entorno (sin acceso a la API de GitHub); se eligieron majors existentes y ampliamente usadas.

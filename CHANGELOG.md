@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.1.0] - 2026-12-14
 
-With the default hyperparameters, results are identical bit for bit to 1.0.0 with the same seed.
+With the default hyperparameters, results are identical bit for bit to 1.0.0 with the same seed on the
+same platform.
 
 ### Added
 
