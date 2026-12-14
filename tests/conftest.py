@@ -6,10 +6,6 @@ import pytest
 TESTS_DIR = Path(__file__).parent
 
 
-def pytest_configure(config):
-    config.addinivalue_line("markers", "slow: slow tests (e.g. building a wheel); deselect with -m 'not slow'")
-
-
 @pytest.fixture
 def data_csv_path():
     return TESTS_DIR / "data.csv"

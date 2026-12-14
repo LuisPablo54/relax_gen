@@ -68,7 +68,8 @@ def test_generator_seed_advances_between_calls():
 def test_fresh_generator_equals_int_seed():
     bounds = [(-1, 1)] * 2
     r_int = DifferentialEvolution(population_size=6, generations=3, seed=4).minimize(sphere, bounds)
-    r_gen = DifferentialEvolution(population_size=6, generations=3, seed=np.random.default_rng(4)).minimize(sphere, bounds)
+    r_gen = DifferentialEvolution(population_size=6, generations=3,
+                                  seed=np.random.default_rng(4)).minimize(sphere, bounds)
     np.testing.assert_array_equal(r_int.x, r_gen.x)
     np.testing.assert_array_equal(r_int.history, r_gen.history)
 

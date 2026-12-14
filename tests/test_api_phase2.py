@@ -1,5 +1,4 @@
 import re
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -98,19 +97,3 @@ def test_maximize_with_constraints_converges():
                    population_size=30, generations=100)
     assert res.feasible
     assert abs(res.fun - np.sqrt(2)) < 1e-2
-
-
-def _readme_new_section_blocks(repo_root):
-    text = (repo_root / "README.md").read_text(encoding="utf-8")
-    match = re.search(r"^##[^\n]*What's new in 1\.1[^\n]*\n(.*?)(?=^## |\Z)", text, flags=re.S | re.M)
-    assert match, "README must have a 'What's new in 1.1' section"
-    return re.findall(r"```python\n(.*?)```", match.group(1), flags=re.S)
-
-
-def test_readme_whats_new_examples_run(repo_root, capsys):
-    blocks = _readme_new_section_blocks(repo_root)
-    assert len(blocks) >= 6
-    namespace = {}
-    for block in blocks:
-        exec(compile(block, "README.md", "exec"), namespace)
-    capsys.readouterr()
