@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -55,7 +56,7 @@ class BestTracker:
     log_every : int
         Logging interval in generations; 0 disables logging.
     callback : callable or None, default None
-        Called with a :class:`GenerationState` after every generation; a truthy return stops.
+        Called with a [`GenerationState`][relaxgen.core.GenerationState] after every generation; a truthy return stops.
     max_nfev : int or None, default None
         Evaluation budget.
     evals_per_generation : int, default 0
@@ -134,6 +135,7 @@ class BestTracker:
         return False
 
     def _state(self, generation: int) -> GenerationState:
+        assert self._population is not None and self.x is not None
         X, F, V = self._population
         to_user = self.objective.to_user
         return GenerationState(

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,25 +7,82 @@ name = "relax-gen"
 version = "1.1.0"
 description = "Bio-inspired optimization algorithms (GA, quantum GA, DE, EDA, genetic programming) with a simple API"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
   { name = "Luis", email = "luisirach54@gmail.com" }
 ]
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.24"]
+keywords = [
+  "optimization", "evolutionary-algorithms", "genetic-algorithm", "differential-evolution",
+  "estimation-of-distribution", "quantum-inspired", "genetic-programming", "symbolic-regression",
+  "metaheuristics", "curve-fitting",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Education",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering",
+  "Topic :: Scientific/Engineering :: Mathematics",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
+]
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
+test = ["pytest>=8", "pyyaml>=6", "setuptools>=77.0"]
+docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.6", "mkdocstrings[python]>=1.0"]
+notebook = ["nbclient>=0.10", "nbformat>=5.10", "ipykernel>=6.29", "matplotlib>=3.8"]
+dev = ["relax-gen[test,docs,notebook]", "ruff>=0.17,<0.18", "mypy>=2.4,<3", "build>=1.2", "twine>=6.1"]
 
 [project.urls]
-"Repositorio" = "https://github.com/LuisPablo54/relax_gen"
-"Documentación" = "https://github.com/LuisPablo54/relax_gen/wiki"
-
-[tool.setuptools]
-license-files = ["LICENSE"]
+Homepage = "https://github.com/LuisPablo54/relax_gen"
+Documentation = "https://luispablo54.github.io/relax_gen/"
+Repository = "https://github.com/LuisPablo54/relax_gen"
+Issues = "https://github.com/LuisPablo54/relax_gen/issues"
+Changelog = "https://github.com/LuisPablo54/relax_gen/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 include = ["relaxgen*"]
 
+[tool.setuptools.package-data]
+relaxgen = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "slow: slow tests (e.g. building a wheel); deselect with -m 'not slow'",
+  "notebook: executes quickstart.ipynb (needs the 'notebook' extra)",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "NPY", "PIE", "RUF", "PERF"]
+ignore = ["SIM300", "RUF022", "C408"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["NPY002", "PERF401"]
+"*.ipynb" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["relaxgen", "benchmarks"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["relaxgen"]
+strict = true
+warn_return_any = false
+warn_unreachable = true

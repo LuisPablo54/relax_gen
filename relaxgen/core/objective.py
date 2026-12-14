@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
+from typing import Any, cast
 
 import numpy as np
 
@@ -10,8 +11,8 @@ _SCALAR_ERROR = "objective function must return a real scalar"
 _CONSTRAINT_ERROR = "constraint function must return real values"
 
 
-def normalize_constraints(value: Callable | Sequence[Callable] | None,
-                          name: str) -> tuple[Callable, ...]:
+def normalize_constraints(value: Callable[..., Any] | Sequence[Callable[..., Any]] | None,
+                          name: str) -> tuple[Callable[..., Any], ...]:
     """Return the constraints as a tuple of callables (``None`` gives an empty tuple).
 
     Raises
@@ -55,8 +56,8 @@ class Objective:
     Non-finite user values (NaN, +inf, -inf) become ``+inf`` internally, the worst possible value.
     """
 
-    def __init__(self, func: Callable, *, vectorized: bool = False, maximize: bool = False,
-                 constraints: tuple[Callable, ...] = (), eq_constraints: tuple[Callable, ...] = (),
+    def __init__(self, func: Callable[..., Any], *, vectorized: bool = False, maximize: bool = False,
+                 constraints: tuple[Callable[..., Any], ...] = (), eq_constraints: tuple[Callable[..., Any], ...] = (),
                  eq_tol: float = 1e-4, integrality: np.ndarray | None = None,
                  bounds: np.ndarray | None = None) -> None:
         self.func = func
@@ -70,9 +71,10 @@ class Objective:
         self.integrality = integrality
         if integrality is not None:
             idx = np.flatnonzero(integrality)
+            int_bounds = cast(np.ndarray, bounds)
             self._int_idx = idx
-            self._int_low = np.ceil(bounds[idx, 0])
-            self._int_high = np.floor(bounds[idx, 1])
+            self._int_low = np.ceil(int_bounds[idx, 0])
+            self._int_high = np.floor(int_bounds[idx, 1])
 
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Round integer variables (half to even) within their bounds; ``X`` itself if none."""
@@ -124,7 +126,7 @@ class Objective:
         internal[~np.isfinite(internal)] = np.inf
         return internal
 
-    def _constraint_values(self, g: Callable, X: np.ndarray) -> list[np.ndarray] | np.ndarray:
+    def _constraint_values(self, g: Callable[..., Any], X: np.ndarray) -> list[np.ndarray] | np.ndarray:
         n = X.shape[0]
         if not self.vectorized:
             rows = [self._real_values(g(X[i].copy())) for i in range(n)]

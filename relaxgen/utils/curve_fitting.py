@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -64,7 +64,7 @@ def curve_fit_objective(model: str | Callable[[np.ndarray, np.ndarray], np.ndarr
     Returns
     -------
     callable
-        Non-vectorized objective for :func:`relaxgen.minimize`.
+        Non-vectorized objective for [`minimize`][relaxgen.minimize].
 
     Examples
     --------

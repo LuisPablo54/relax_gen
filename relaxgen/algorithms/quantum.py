@@ -57,7 +57,7 @@ class QuantumGeneticAlgorithm(BaseOptimizer):
     verbose : bool or int, default False
         Log progress every 10 (``True``) or ``N`` generations.
     max_nfev, target, patience, tol
-        Early-stopping criteria, see :class:`~relaxgen.BaseOptimizer`.
+        Early-stopping criteria, see [`BaseOptimizer`][relaxgen.BaseOptimizer].
 
     Examples
     --------
@@ -87,21 +87,29 @@ class QuantumGeneticAlgorithm(BaseOptimizer):
 
     def _optimize(self, objective: Objective, bounds: np.ndarray,
                   rng: np.random.Generator, tracker: BestTracker) -> None:
-        N, b = self.population_size, self.bits_per_variable
-        L = bounds.shape[0] * b
+        N = self.population_size
+        L = bounds.shape[0] * self.bits_per_variable
         theta = np.full((N, L), _THETA_0)
-        best_bits = None
+        bits = observe(theta, rng)
+        best_bits = self._evaluate(bits, None, objective, bounds, tracker)
+        if tracker.record(0):
+            return
 
-        for k in range(self.generations + 1):
-            if k > 0:
-                differs = bits != best_bits
-                step = np.where(best_bits == 1, self.rotation_angle, -self.rotation_angle)
-                theta = np.clip(theta + differs * step, _THETA_MIN, _THETA_MAX)
-                theta[rng.random(theta.shape) < self.mutation_rate] = _THETA_0
+        for k in range(1, self.generations + 1):
+            differs = bits != best_bits
+            step = np.where(best_bits == 1, self.rotation_angle, -self.rotation_angle)
+            theta = np.clip(theta + differs * step, _THETA_MIN, _THETA_MAX)
+            theta[rng.random(theta.shape) < self.mutation_rate] = _THETA_0
             bits = observe(theta, rng)
-            X = objective.transform(decode_binary(bits, bounds, b))
-            tracker.update(X, *objective.evaluate(X))
-            if tracker.index is not None:
-                best_bits = bits[tracker.index].copy()
+            best_bits = self._evaluate(bits, best_bits, objective, bounds, tracker)
             if tracker.record(k):
                 return
+
+    def _evaluate(self, bits: np.ndarray, best_bits: np.ndarray | None, objective: Objective,
+                  bounds: np.ndarray, tracker: BestTracker) -> np.ndarray | None:
+        """Decode and evaluate ``bits``; return the bits of the best individual so far."""
+        X = objective.transform(decode_binary(bits, bounds, self.bits_per_variable))
+        tracker.update(X, *objective.evaluate(X))
+        if tracker.index is not None:
+            return bits[tracker.index].copy()
+        return best_bits

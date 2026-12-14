@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numbers
 import re
-from typing import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -48,14 +49,14 @@ def protected_sqrt(a: float | np.ndarray) -> float | np.ndarray:
         return _scalar_or_array(np.sqrt(np.abs(a)))
 
 
-OPERATORS: dict[str, Callable] = {
+OPERATORS: dict[str, Callable[..., Any]] = {
     "+": np.add,
     "-": np.subtract,
     "*": np.multiply,
     "/": protected_div,
 }
 
-UNARY_OPERATORS: dict[str, Callable] = {
+UNARY_OPERATORS: dict[str, Callable[..., Any]] = {
     "sin": np.sin,
     "cos": np.cos,
     "exp": protected_exp,
@@ -123,7 +124,7 @@ class Node:
             k = np.shape(x)[1] if two_d else 1
             if j >= k:
                 raise ValueError(f"variable 'x{j}' is out of range for {k} features")
-            return x[:, j] if two_d else x
+            return cast(np.ndarray, x)[:, j] if two_d else x
         if self.value in OPERATORS or self.value in UNARY_OPERATORS:
             arity = _arity(self.value)
             if len(self.children) != arity:
@@ -185,7 +186,7 @@ def _check_function_set(value: object) -> tuple[str, ...]:
     if isinstance(value, str):
         raise TypeError("function_set must be a sequence of operator names, not a str")
     try:
-        items = tuple(value)  # type: ignore[arg-type]
+        items = tuple(cast(Iterable[str], value))
     except TypeError as exc:
         raise TypeError("function_set must be a sequence of operator names") from exc
     if not all(isinstance(op, str) for op in items):
@@ -203,7 +204,7 @@ def _check_feature_names(value: object, k: int) -> tuple[str, ...]:
     if isinstance(value, str):
         raise TypeError("feature_names must be a sequence of strings, not a str")
     try:
-        names = tuple(value)  # type: ignore[arg-type]
+        names = tuple(cast(Iterable[str], value))
     except TypeError as exc:
         raise TypeError("feature_names must be a sequence of strings") from exc
     if not all(isinstance(n, str) for n in names):
@@ -303,7 +304,7 @@ class SymbolicRegressor:
     @staticmethod
     def _check_constant_range(value: object) -> tuple[float, float]:
         try:
-            low, high = value  # type: ignore[misc]
+            low, high = cast(tuple[Any, Any], value)
         except (TypeError, ValueError) as exc:
             raise TypeError("constant_range must be a pair of numbers (low, high)") from exc
         for v in (low, high):
@@ -393,7 +394,7 @@ class SymbolicRegressor:
             ``x0, x1, ...``.
         callback : callable, optional
             ``callback(state)`` called after every generation with a
-            :class:`~relaxgen.core.RegressionState`; returning ``True`` stops the run.
+            [`RegressionState`][relaxgen.core.RegressionState]; returning ``True`` stops the run.
 
         Returns
         -------

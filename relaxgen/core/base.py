@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import abc
 import math
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -18,14 +19,14 @@ from .state import GenerationState
 from .tracking import STOP_MESSAGES, BestTracker
 from .validation import check_float, check_int, check_stopping, check_verbose
 
-Constraints = Callable | Sequence[Callable] | None
+Constraints = Callable[..., Any] | Sequence[Callable[..., Any]] | None
 Callback = Callable[[GenerationState], bool | None] | None
 
 
 class BaseOptimizer(abc.ABC):
     """Base class of the optimizers: hyperparameters in the constructor, problem in ``minimize``.
 
-    Subclasses implement :meth:`_optimize`, which receives an internal objective that is always
+    Subclasses implement ``_optimize``, which receives an internal objective that is always
     minimized and evaluates ``(n, d)`` matrices.
 
     Parameters
@@ -65,7 +66,7 @@ class BaseOptimizer(abc.ABC):
                          else check_int("max_nfev", max_nfev, min_value=self.population_size))
         self.target, self.patience, self.tol = check_stopping(target=target, patience=patience, tol=tol)
 
-    def minimize(self, func: Callable, bounds: ArrayLike, *, vectorized: bool = False,
+    def minimize(self, func: Callable[..., Any], bounds: ArrayLike, *, vectorized: bool = False,
                  constraints: Constraints = None, eq_constraints: Constraints = None,
                  eq_tol: float = 1e-4, integrality: ArrayLike | None = None,
                  callback: Callback = None) -> OptimizeResult:
@@ -91,7 +92,7 @@ class BaseOptimizer(abc.ABC):
             ``True`` for integer variables; they are rounded within their bounds.
         callback : callable, optional
             ``callback(state)`` called after every generation with a
-            :class:`~relaxgen.core.GenerationState`; returning ``True`` stops the run.
+            [`GenerationState`][relaxgen.core.GenerationState]; returning ``True`` stops the run.
 
         Returns
         -------
@@ -107,11 +108,11 @@ class BaseOptimizer(abc.ABC):
                          eq_constraints=eq_constraints, eq_tol=eq_tol, integrality=integrality,
                          callback=callback)
 
-    def maximize(self, func: Callable, bounds: ArrayLike, *, vectorized: bool = False,
+    def maximize(self, func: Callable[..., Any], bounds: ArrayLike, *, vectorized: bool = False,
                  constraints: Constraints = None, eq_constraints: Constraints = None,
                  eq_tol: float = 1e-4, integrality: ArrayLike | None = None,
                  callback: Callback = None) -> OptimizeResult:
-        """Maximize ``func`` within ``bounds``. Same parameters as :meth:`minimize`."""
+        """Maximize ``func`` within ``bounds``. Same parameters as [`minimize`][relaxgen.BaseOptimizer.minimize]."""
         return self._run(func, bounds, maximize=True, vectorized=vectorized, constraints=constraints,
                          eq_constraints=eq_constraints, eq_tol=eq_tol, integrality=integrality,
                          callback=callback)
@@ -120,7 +121,7 @@ class BaseOptimizer(abc.ABC):
         """Number of evaluations performed by one generation."""
         return self.population_size
 
-    def _run(self, func: Callable, bounds: ArrayLike, *, maximize: bool, vectorized: bool,
+    def _run(self, func: Callable[..., Any], bounds: ArrayLike, *, maximize: bool, vectorized: bool,
              constraints: Constraints, eq_constraints: Constraints, eq_tol: float,
              integrality: ArrayLike | None, callback: Callback) -> OptimizeResult:
         if not callable(func):
@@ -161,7 +162,7 @@ class BaseOptimizer(abc.ABC):
         else:
             message = STOP_MESSAGES[tracker.status].format(patience=self.patience)
         result = OptimizeResult(
-            x=tracker.x.copy(),
+            x=cast(np.ndarray, tracker.x).copy(),
             fun=fun,
             nfev=objective.nfev,
             nit=tracker.nit,
