@@ -124,7 +124,7 @@ print(model.expression_)
 
 1.1 only adds optional features (constraints, integer variables, early stopping and callbacks, new operators,
 multivariate EDA, multivariable symbolic regression). There are no breaking changes, and with the same seed and
-default options the results are **identical bit for bit** to 1.0. One clarification: `res.nit` is now the
+default options the results are **identical bit for bit** to 1.0 on the same platform. One clarification: `res.nit` is now the
 number of completed generations, which equals `generations` unless the run is stopped early.
 
 See the [Changelog](changelog.md) for the full list of changes.

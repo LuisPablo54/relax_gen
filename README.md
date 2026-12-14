@@ -88,7 +88,7 @@ walks through the basics with plots, and runs as is in
   with unary functions (`sin`, `cos`, `exp`, `log`, `sqrt`, `neg`) and named features.
 - Type hints shipped with the package (`py.typed`).
 
-All 1.0 code keeps working and, with the same seed and the default options, gives results identical bit for bit.
+All 1.0 code keeps working and, with the same seed and the default options, gives results identical bit for bit on the same platform.
 
 ## 📚 Documentation
 

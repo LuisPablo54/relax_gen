@@ -29,6 +29,11 @@ c = minimize(sphere, bounds=[(-5, 5)] * 2, method="ga", population_size=20, gene
 print(c.fun == a.fun)   # True: the shortcut builds the same optimizer
 ```
 
+!!! note "Same machine, same software"
+    Exact reproducibility holds on the same machine with the same NumPy/BLAS versions. A different CPU, operating
+    system or NumPy build can change the last digits of floating-point results, and in long runs this can
+    occasionally change the search trajectory.
+
 ## Passing a Generator
 
 A `numpy.random.Generator` is not reset between calls: consecutive runs continue the same random stream and are
@@ -70,8 +75,8 @@ print(np.array_equal(before.history, after.history))   # True
 
 ## Compatibility between versions
 
-RelaxGEN 1.1 reproduces 1.0 **bit for bit**: with the same seed and the default values of the new options, `x`,
-`fun`, `nfev`, `nit` and `history` are identical. New options that are not used never consume random numbers.
+On the same platform, RelaxGEN 1.1 reproduces 1.0 **bit for bit**: with the same seed and the default values of
+the new options, `x`, `fun`, `nfev`, `nit` and `history` are identical. New options that are not used never consume random numbers.
 Results can still differ across NumPy versions or platforms in the last bits of floating-point operations.
 
 See [`minimize`][relaxgen.minimize] in the [API reference](../api/shortcuts.md).
