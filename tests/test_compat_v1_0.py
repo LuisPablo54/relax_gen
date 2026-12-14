@@ -1,4 +1,8 @@
-"""Bit-for-bit compatibility with RelaxGEN 1.0 when the 1.1 features are not used (DESIGN §10, §18)."""
+"""Compatibility with RelaxGEN 1.0 when the 1.1 features are not used (DESIGN §10, §18).
+
+Exact on the golden's platform; across different CPUs/BLAS/libm, last-ulp differences are tolerated (rtol=1e-9).
+Bit-for-bit equivalence between implicit defaults, explicit defaults and the class API is checked on every platform.
+"""
 
 import json
 from pathlib import Path
@@ -57,12 +61,34 @@ def _run(case, explicit):
                     vectorized=case["vectorized"], **problem, **options)
 
 
+RTOL, ATOL = 1e-9, 1e-12
+
+
+def _assert_close(actual, expected):
+    actual, expected = np.asarray(actual, dtype=float), np.asarray(expected, dtype=float)
+    assert actual.shape == expected.shape
+    np.testing.assert_allclose(actual, expected, rtol=RTOL, atol=ATOL)
+
+
 def _assert_same(res, golden):
-    assert np.array_equal(res.x, np.array(golden["x"]))
-    assert res.fun == golden["fun"]
+    _assert_close(res.x, golden["x"])
+    _assert_close(res.fun, golden["fun"])
     assert res.nfev == golden["nfev"]
     assert res.nit == golden["nit"]
-    assert np.array_equal(res.history, np.array(golden["history"]))
+    _assert_close(res.history, golden["history"])
+
+
+def _run_class_api(case):
+    opt = relaxgen.api.METHODS[case["method"]](seed=case["seed"], **case["options"])
+    return getattr(opt, case["direction"])(FUNCTIONS[case["func"]], case["bounds"], vectorized=case["vectorized"])
+
+
+def _assert_identical(a, b):
+    assert np.array_equal(a.x, b.x) and a.x.shape == b.x.shape
+    assert a.fun == b.fun
+    assert a.nfev == b.nfev
+    assert a.nit == b.nit
+    assert np.array_equal(a.history, b.history) and a.history.shape == b.history.shape
 
 
 @pytest.mark.parametrize("case", OPT_CASES, ids=[c["id"] for c in OPT_CASES])
@@ -77,11 +103,17 @@ def test_optimizer_explicit_defaults_match_v1_0(case):
 
 @pytest.mark.parametrize("case", OPT_CASES, ids=[c["id"] for c in OPT_CASES])
 def test_optimizer_class_api_matches_v1_0(case):
-    opt = relaxgen.api.METHODS[case["method"]](seed=case["seed"], **case["options"])
-    res = getattr(opt, case["direction"])(FUNCTIONS[case["func"]], case["bounds"], vectorized=case["vectorized"])
+    res = _run_class_api(case)
     _assert_same(res, case["result"])
     assert res.status == "max_generations"
     assert res.feasible is True and res.constraint_violation == 0.0
+
+
+@pytest.mark.parametrize("case", OPT_CASES, ids=[c["id"] for c in OPT_CASES])
+def test_optimizer_paths_identical(case):
+    base = _run(case, explicit=False)
+    _assert_identical(_run(case, explicit=True), base)
+    _assert_identical(_run_class_api(case), base)
 
 
 def _fit(case, explicit):
@@ -99,5 +131,13 @@ def test_gp_matches_v1_0(case, explicit):
     model = _fit(case, explicit)
     golden = case["result"]
     assert model.expression_ == golden["expression"]
-    assert model.fitness_ == golden["fitness"]
-    assert np.array_equal(model.history_, np.array(golden["history"]))
+    _assert_close(model.fitness_, golden["fitness"])
+    _assert_close(model.history_, golden["history"])
+
+
+@pytest.mark.parametrize("case", GP_CASES, ids=[c["id"] for c in GP_CASES])
+def test_gp_paths_identical(case):
+    a, b = _fit(case, explicit=False), _fit(case, explicit=True)
+    assert a.expression_ == b.expression_
+    assert a.fitness_ == b.fitness_
+    assert np.array_equal(a.history_, b.history_) and len(a.history_) == len(b.history_)

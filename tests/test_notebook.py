@@ -100,6 +100,13 @@ def test_notebook_executes(repo_root, nb_raw):
     nbformat = _require("nbformat")
     _require("ipykernel")
     _require("matplotlib")
+    kernelspec = _require("jupyter_client.kernelspec")
+    try:
+        kernelspec.KernelSpecManager().get_kernel_spec("python3")
+    except kernelspec.NoSuchKernel:
+        if os.environ.get("RELAXGEN_REQUIRE_NOTEBOOK") == "1":
+            raise
+        pytest.skip("no 'python3' Jupyter kernelspec available")
 
     nb = nbformat.reads(nb_raw, as_version=4)
     run = copy.deepcopy(nb)
